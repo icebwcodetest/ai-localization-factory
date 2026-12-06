@@ -25,7 +25,7 @@ python -m ai_localization_factory create-project https://github.com/owner/app \
   --owner your-github-owner --workspace ../localization-projects
 ```
 
-`create-project` 只需 App GitHub URL 和語系 Repository 擁有者，即會在工作目錄建立獨立本機 Git 專案、設定 `origin` 並建立初始提交。它不會 Clone 上游，也不會在線上建立 GitHub Repository；遠端 Repository 必須先存在，之後才能推送並啟用 Actions。
+`create-project` 只需 App GitHub URL 和語系 Repository 擁有者，即會在工作目錄建立獨立本機 Git 專案、設定 `origin` 並建立初始提交。未指定分支時，GitHub Actions 使用 App Repository 的預設分支。它不會 Clone 上游，也不會在線上建立 GitHub Repository；遠端 Repository 必須先存在，之後才能推送並啟用 Actions。
 
 若需明確指定語系 Repository：
 

@@ -29,6 +29,7 @@ class ProjectManagerTests(unittest.TestCase):
             self.assertIn("inputs.operation == 'pause'", workflow)
             self.assertIn("ai_localization_factory release", workflow)
             self.assertIn("steps.catalog.outputs.catalog_path", workflow)
+            self.assertIn('ref: ""', workflow)
             self.assertIn("actions/upload-artifact@v4", workflow)
             self.assertIn("localization/pending-translations.json", workflow)
             self.assertIn("TEST_REPORT.md", workflow)

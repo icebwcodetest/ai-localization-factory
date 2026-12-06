@@ -14,7 +14,7 @@ from .ledger import initialize_records
 
 def initialize_project(*, upstream_repository: str, translation_repository: str,
                        destination: str | Path, name: str | None = None,
-                       ref: str = "main", catalog_path: str = "auto") -> Path:
+                       ref: str = "default", catalog_path: str = "auto") -> Path:
     upstream = _repository(upstream_repository, "upstream.repository")
     translations = _repository(translation_repository, "translation_repository")
     if upstream.casefold() == translations.casefold():
@@ -93,7 +93,7 @@ def initialize_project(*, upstream_repository: str, translation_repository: str,
 
 def initialize_from_app_url(*, upstream_repository: str, workspace: str | Path,
                             translation_owner: str | None = None,
-                            ref: str = "main", catalog_path: str = "auto") -> Path:
+                            ref: str = "default", catalog_path: str = "auto") -> Path:
     """從單一 App URL 推導獨立語系 Repository 名稱並初始化本機 Git 專案。"""
     normalized = _repository(upstream_repository, "upstream.repository")
     owner = translation_owner or os.environ.get("GITHUB_REPOSITORY_OWNER")
@@ -114,7 +114,7 @@ def initialize_from_app_url(*, upstream_repository: str, workspace: str | Path,
 def _maintenance_workflow(upstream: str, ref: str, catalog_path: str) -> str:
     # JSON string literals are valid YAML scalars and safely quote user-supplied values.
     upstream_yaml = json.dumps(upstream, ensure_ascii=False)
-    ref_yaml = json.dumps(ref, ensure_ascii=False)
+    ref_yaml = '""' if ref == "default" else json.dumps(ref, ensure_ascii=False)
     return f'''name: App 繁中語系維護
 
 on:
