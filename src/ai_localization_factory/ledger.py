@@ -78,11 +78,15 @@ def record_task(root: str | Path, *, task: str, state: str,
 def record_sync(root: str | Path, *, source_root: str, added: int, changed: int,
                 removed: int, queue_size: int, no_changes: bool) -> None:
     directory = Path(root)
-    timestamp = now_utc()
     counts = {"added": added, "changed": changed, "removed": removed,
               "pending": queue_size}
     status_path = directory / "SYNC_STATUS.json"
     status = _read_json(status_path, {"schema_version": 1})
+    if (no_changes and status.get("state") == "無差異"
+            and status.get("source_root") == source_root
+            and status.get("last_result") == counts):
+        return
+    timestamp = now_utc()
     status.update({"state": "無差異" if no_changes else "同步完成",
                    "source_root": source_root, "last_checked_at": timestamp,
                    "last_successful_sync_at": timestamp, "last_result": counts,

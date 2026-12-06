@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from ai_localization_factory.ledger import (
     initialize_records,
@@ -23,6 +24,23 @@ class LedgerTests(unittest.TestCase):
             before = (root / "TASK_STATE.json").read_text(encoding="utf-8")
             record_task(root, task="同步", state="無差異", details={"pending": 0})
             self.assertEqual((root / "TASK_STATE.json").read_text(encoding="utf-8"), before)
+
+    def test_repeated_no_change_sync_does_not_rewrite_status_or_history(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            initialize_records(root, upstream="example/app", ref="main",
+                               translation_repository="icebw/app-zh-tw", name="App")
+            timestamps = iter(("2026-01-01T00:00:01Z", "2026-01-01T00:00:02Z",
+                               "2026-01-01T00:00:03Z", "2026-01-01T00:00:04Z"))
+            with patch("ai_localization_factory.ledger.now_utc", side_effect=lambda: next(timestamps)):
+                record_sync(root, source_root="upstream/locales", added=0, changed=0,
+                            removed=0, queue_size=0, no_changes=True)
+                status_before = (root / "SYNC_STATUS.json").read_text(encoding="utf-8")
+                task_before = (root / "TASK_STATE.json").read_text(encoding="utf-8")
+                record_sync(root, source_root="upstream/locales", added=0, changed=0,
+                            removed=0, queue_size=0, no_changes=True)
+            self.assertEqual((root / "SYNC_STATUS.json").read_text(encoding="utf-8"), status_before)
+            self.assertEqual((root / "TASK_STATE.json").read_text(encoding="utf-8"), task_before)
 
     def test_project_records_track_sync_test_and_release_history(self):
         with tempfile.TemporaryDirectory() as temporary:
