@@ -76,3 +76,6 @@ python -m ai_localization_factory rollback
 核心 Repository 位於 `https://github.com/icebwcodetest/ai-localization-factory`，已建立為公開 Repository；`main` 分支已推送，GitHub Actions 核心測試已實際執行成功。語系專案產生的維護 Workflow 可從此 Repository 取用平台核心。
 
 離線翻譯 provider 已整合到新建立的語系專案，不需 API 憑證。第一次執行會下載並驗證固定版本模型，之後由 Actions 快取重用。
+
+
+CI 會在核心測試外，透過 `[offline-model-smoke]` 提交標記執行一次固定模型下載與實際翻譯驗證。
