@@ -29,6 +29,16 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(main(["translate", "--config", str(path)]), 0)
             self.assertIn("不呼叫外部服務", output.call_args.args[0])
 
+    def test_codex_cli_provider_is_blocked_without_explicit_paid_permission(self):
+        content = '''{"schema_version":1,"name":"App","upstream":{"repository":"a/b","ref":"main"},"locale":"zh-TW","translation_repository":"a/app-zh-tw","build_policy":{"mode":"localization-only","allow_source_build":false},"translation":{"provider":"ai_localization_factory.providers.codex_cli:CodexCLIProvider","allow_paid":false}}'''
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "project.json"
+            path.write_text(content, encoding="utf-8")
+            with patch("ai_localization_factory.providers.codex_cli.subprocess.run") as run, \
+                 patch("sys.stderr"):
+                self.assertEqual(main(["translate", "--config", str(path)]), 2)
+            run.assert_not_called()
+
     def test_create_project_can_provision_remote_when_explicitly_requested(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "app-zh-tw"

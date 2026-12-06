@@ -97,8 +97,15 @@ def initialize_from_app_url(*, upstream_repository: str, workspace: str | Path,
     """從單一 App URL 推導獨立語系 Repository 名稱並初始化本機 Git 專案。"""
     normalized = _repository(upstream_repository, "upstream.repository")
     owner = translation_owner or os.environ.get("GITHUB_REPOSITORY_OWNER")
+    if not owner:
+        try:
+            result = subprocess.run(["gh", "api", "user", "--jq", ".login"],
+                                    check=True, capture_output=True, text=True)
+        except (OSError, subprocess.CalledProcessError) as error:
+            raise ValueError("未提供語系 Repository 擁有者，且無法從已登入的 GitHub CLI 判斷帳戶") from error
+        owner = result.stdout.strip()
     if not owner or not owner.strip():
-        raise ValueError("缺少目前 GitHub 帳戶擁有者；請由 AI 專案管理器傳入已連線帳戶名稱")
+        raise ValueError("GitHub CLI 未回傳帳戶名稱；請提供 --owner 或設定 GITHUB_REPOSITORY_OWNER")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", owner.strip()):
         raise ValueError("GitHub 帳戶名稱格式錯誤")
     slug = normalized.split("/", 1)[1].removesuffix(".git")

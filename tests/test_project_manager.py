@@ -125,6 +125,22 @@ class ProjectManagerTests(unittest.TestCase):
                 ["git", "-C", str(target), "remote", "get-url", "origin"], text=True).strip(),
                 "https://github.com/icebwcodetest/app-zh-tw.git")
 
+    def test_create_from_app_url_infers_owner_from_authenticated_github_cli(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run = subprocess.run
+
+            def fake_run(command, **kwargs):
+                if command[:2] == ["gh", "api"]:
+                    return subprocess.CompletedProcess(command, 0, "icebwcodetest\n", "")
+                return run(command, **kwargs)
+
+            with patch("ai_localization_factory.project_manager.subprocess.run", side_effect=fake_run) as gh:
+                target = initialize_from_app_url(upstream_repository="example/app", workspace=directory)
+            self.assertEqual(gh.call_args_list[0].args[0], ["gh", "api", "user", "--jq", ".login"])
+            self.assertEqual(subprocess.check_output(
+                ["git", "-C", str(target), "remote", "get-url", "origin"], text=True).strip(),
+                "https://github.com/icebwcodetest/app-zh-tw.git")
+
 
 if __name__ == "__main__":
     unittest.main()

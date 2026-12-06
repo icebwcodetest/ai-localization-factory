@@ -204,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
             count, issues = translate_pending(provider=provider, memory_path=args.memory,
                                               pending_path=args.pending, terminology_path=args.terminology,
                                               target_locale=config.locale)
-        except (OSError, ValueError, TypeError, ImportError) as error:
+        except (OSError, ValueError, TypeError, ImportError, RuntimeError) as error:
             if root := _ledger_root(Path(args.config).resolve().parent):
                 record_failure(root, task="增量 AI 翻譯", error=str(error))
             print(f"增量翻譯失敗：{error}", file=sys.stderr)

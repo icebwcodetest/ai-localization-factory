@@ -25,7 +25,7 @@ python -m ai_localization_factory create-project https://github.com/owner/app \
   --owner your-github-owner --workspace ../localization-projects
 ```
 
-`create-project` 只需 App GitHub URL 和語系 Repository 擁有者，即會在工作目錄建立獨立本機 Git 專案、設定 `origin` 並建立初始提交。預設不 Clone 上游，也不建立遠端 Repository；加入 `--create-remote` 會先檢查遠端，再建立 private 語系 Repository 並推送。若需公開語系 Repository，可加 `--visibility public`。
+`create-project` 只需 App GitHub URL 和語系 Repository 擁有者，即會在工作目錄建立獨立本機 Git 專案、設定 `origin` 並建立初始提交。預設不 Clone 上游，也不建立遠端 Repository；加入 `--create-remote` 會用已登入的 GitHub CLI 檢查／建立 Repository 並推送。使用前需讓 `gh auth status` 通過；若需公開語系 Repository，可加 `--visibility public`。
 
 若需明確指定語系 Repository：
 
@@ -65,7 +65,7 @@ python -m ai_localization_factory rollback
 
 每個產生的 App 語系專案也會建立 `APP_CONFIG.yaml`、`CHANGELOG.md`、`SYNC_STATUS.json`、`TEST_REPORT.md`／`TEST_REPORT.json`、`RELEASE_HISTORY.json` 及 `TASK_STATE.json`。實際記憶庫在 `localization/translation-memory.json`，臺灣術語表在 `localization/術語表.json`。上游有變更時才將翻譯資料及變更紀錄納入檢視 PR；每次雲端執行則上傳 90 天保存的執行紀錄，無變更時不建立空 PR。
 
-新專案預設 `translation.provider=none`、`translation.allow_paid=false`。啟用 provider 需要在語系 Repository 安裝相應外掛並設定其憑證；平台不會自行建立金鑰、啟用付費服務或猜測免費額度。Factory 核心 CI 已在 GitHub Actions 通過；個別 App 產生的維護 Workflow 尚未在語系 Repository 實際執行，因此同步、PR、發布和回滾仍需以第一個 App 專案驗證。
+新專案預設 `translation.provider=none`、`translation.allow_paid=false`。啟用 provider 需要在語系 Repository 安裝相應外掛並設定其憑證；內建 Codex CLI provider 可重用已登入的 CLI，但會標記為可能使用付費額度，必須明確設為 `translation.allow_paid=true` 才會呼叫。平台不會自行建立金鑰、啟用付費服務或猜測免費額度。Factory 核心 CI 已在 GitHub Actions 通過；個別 App 產生的維護 Workflow 尚未在語系 Repository 實際執行，因此同步、PR、發布和回滾仍需以第一個 App 專案驗證。
 
 ## Hermes WebUI 驗證
 
