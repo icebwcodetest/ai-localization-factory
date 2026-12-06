@@ -4,7 +4,7 @@
 
 ## 目前狀態
 
-Phase 1 已建立 Python 套件骨架、專案設定驗證器、Adapter 介面及測試。翻譯記憶庫、格式 Adapter、同步與排程會分階段加入；尚未實作的能力不會視為已完成。
+Phase 1–5 已建立 Python 套件骨架、專案設定驗證器、永久翻譯記憶、增量差異、翻譯供應者介面、品質檢查、格式擷取 Adapter 與測試。翻譯供應者呼叫、排程、發布及回滾尚未接通；尚未實作的能力不會視為已完成。
 
 使用者已有 Hermes Agent 繁中語系 Repository，位於 `../hermes-agent-zh-hant`。其中的上游盤點、人工鎖定譯文、語系覆蓋層與驗證流程是後續 Hermes 驗證的參考來源；該 Repository 不屬於本核心專案，也不會由本專案直接修改。
 
@@ -28,6 +28,10 @@ python -m ai_localization_factory validate-config examples/project.json
 - 人工確認譯文優先，翻譯提供者必須可替換，且不得預設呼叫付費服務。
 - 先使用外部語系檔、外掛或覆蓋層；只有 Adapter 明確要求時才考慮封裝或建置。
 - Git 保存可審核的翻譯歷史；執行環境快取不是永久記憶庫。
+
+## 目前可用格式擷取器
+
+`extract_catalog()` 可讀取 JSON、ARB、Properties、PO/POT、XLIFF、RESX、MO；YAML 需安裝 `.[yaml]` 選用依賴。這一階段提供唯讀字串提取，尚未提供各格式的語系檔寫回器或二進位 MO 編譯器。React、Vue、Electron 與 Python 會透過專案中繼資料辨識；實際程式碼字串掃描與執行期語系覆蓋仍需各自 Adapter。
 
 ## GitHub Repository
 

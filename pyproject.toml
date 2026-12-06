@@ -11,6 +11,9 @@ requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = []
 
+[project.optional-dependencies]
+yaml = ["PyYAML>=6.0"]
+
 [project.scripts]
 localization-factory = "ai_localization_factory.cli:main"
 
