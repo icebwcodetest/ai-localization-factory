@@ -42,6 +42,13 @@ class ProjectManagerTests(unittest.TestCase):
                                    translation_repository="icebw/app-zh-tw",
                                    destination=Path(directory) / "new", catalog_path="../app")
 
+    def test_requires_a_different_repository_for_translation_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "語系 Repository 必須與 App 上游 Repository 分開"):
+                initialize_project(upstream_repository="example/app",
+                                   translation_repository="example/app",
+                                   destination=Path(directory) / "new")
+
 
 if __name__ == "__main__":
     unittest.main()

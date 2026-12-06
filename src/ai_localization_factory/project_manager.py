@@ -13,6 +13,8 @@ def initialize_project(*, upstream_repository: str, translation_repository: str,
                        ref: str = "main", catalog_path: str = "locales") -> Path:
     upstream = _repository(upstream_repository, "upstream.repository")
     translations = _repository(translation_repository, "translation_repository")
+    if upstream.casefold() == translations.casefold():
+        raise ValueError("語系 Repository 必須與 App 上游 Repository 分開")
     if not ref.strip():
         raise ValueError("上游分支名稱不可為空")
     catalog = Path(catalog_path)

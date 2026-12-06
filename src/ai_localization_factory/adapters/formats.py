@@ -174,8 +174,9 @@ def _xml(path: Path, root: Path, *, resx: bool = False) -> list[ExtractedMessage
 
 def _mo(path: Path, root: Path) -> list[ExtractedMessage]:
     try:
-        catalog = gettext.GNUTranslations(path.open("rb"))
-    except (OSError, EOFError, ValueError) as error:
+        with path.open("rb") as file:
+            catalog = gettext.GNUTranslations(file)
+    except (OSError, EOFError, ValueError, LookupError) as error:
         raise UnsupportedFormatError(f"MO 檔無法解析：{path}") from error
     messages: list[ExtractedMessage] = []
     for source in catalog._catalog:

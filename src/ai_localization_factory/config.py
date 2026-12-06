@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 
 
@@ -33,6 +33,9 @@ class ProjectConfig:
     locale: str
     translation_repository: str
     build_policy: BuildPolicy
+    catalog_path: str = "locales"
+    translation_provider: str = "none"
+    allow_paid_translation: bool = False
 
 
 def _repository(value: object, field: str) -> str:
@@ -78,13 +81,35 @@ def parse_config(data: object) -> ProjectConfig:
         raise ConfigError("build_policy.allow_source_build 必須是布林值")
     if mode == "localization-only" and allow_source_build:
         raise ConfigError("localization-only 模式不得允許來源建置")
+    upstream_repository = _repository(upstream_data.get("repository"), "upstream.repository")
+    translation_repository = _repository(data.get("translation_repository"), "translation_repository")
+    if upstream_repository.casefold() == translation_repository.casefold():
+        raise ConfigError("語系 Repository 必須與 App 上游 Repository 分開")
+    catalog_path = data.get("catalog_path", "locales")
+    if not isinstance(catalog_path, str) or not catalog_path.strip():
+        raise ConfigError("catalog_path 必須是 Repository 內的相對路徑")
+    catalog = PurePosixPath(catalog_path)
+    if catalog.is_absolute() or ".." in catalog.parts:
+        raise ConfigError("catalog_path 不可離開上游 Repository")
+    translation_data = data.get("translation", {})
+    if not isinstance(translation_data, dict):
+        raise ConfigError("translation 必須是物件")
+    provider = translation_data.get("provider", "none")
+    allow_paid = translation_data.get("allow_paid", False)
+    if not isinstance(provider, str) or not provider.strip():
+        raise ConfigError("translation.provider 必須是非空字串")
+    if not isinstance(allow_paid, bool):
+        raise ConfigError("translation.allow_paid 必須是布林值")
     return ProjectConfig(
         schema_version=1,
         name=name.strip(),
-        upstream=Upstream(_repository(upstream_data.get("repository"), "upstream.repository"), ref.strip()),
+        upstream=Upstream(upstream_repository, ref.strip()),
         locale=locale,
-        translation_repository=_repository(data.get("translation_repository"), "translation_repository"),
+        translation_repository=translation_repository,
         build_policy=BuildPolicy(mode, allow_source_build),
+        catalog_path=catalog.as_posix(),
+        translation_provider=provider.strip(),
+        allow_paid_translation=allow_paid,
     )
 
 

@@ -34,6 +34,20 @@ class ConfigTests(unittest.TestCase):
         with self.assertRaises(ConfigError):
             parse_config({**VALID, "locale": "zh-CN"})
 
+    def test_requires_separate_translation_repository(self):
+        config = {**VALID, "translation_repository": "example/app"}
+        with self.assertRaisesRegex(ConfigError, "語系 Repository 必須與 App 上游 Repository 分開"):
+            parse_config(config)
+
+    def test_rejects_catalog_path_traversal(self):
+        with self.assertRaisesRegex(ConfigError, "不可離開"):
+            parse_config({**VALID, "catalog_path": "../app"})
+
+    def test_translation_provider_defaults_to_no_external_service(self):
+        config = parse_config(VALID)
+        self.assertEqual(config.translation_provider, "none")
+        self.assertFalse(config.allow_paid_translation)
+
 
 if __name__ == "__main__":
     unittest.main()
