@@ -71,4 +71,6 @@ python -m ai_localization_factory rollback
 
 ## GitHub 遠端狀態
 
-本機核心 Repository 位於 `workspace/ai-localization-factory`。目前可用 GitHub 連線沒有建立 Repository 或推送程式碼的權限，現存 CLI 認證也無效；同名公開 Repository `Eugene-Brodskiy/ai-localization-factory` 不屬於使用者，因此不得推送至該處。初始化 Workflow 目前設定取用 `icebwcodetest/ai-localization-factory`；在核心 Repository 實際建立並推送至該位置之前，產生的雲端 Workflow 無法執行。
+核心 Repository 位於 `https://github.com/icebwcodetest/ai-localization-factory`，已建立為公開 Repository；`main` 分支已推送，GitHub Actions 核心測試已實際執行成功。語系專案產生的維護 Workflow 可從此 Repository 取用平台核心。
+
+AI 翻譯 provider 仍預設為 `none`，不可付費呼叫。要在 GitHub Actions 中自動翻譯，必須在個別語系 Repository 設定相容 provider 外掛及其必要憑證；未設定時平台會保留佇列，不會假裝完成翻譯。
