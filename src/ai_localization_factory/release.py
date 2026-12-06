@@ -76,7 +76,7 @@ def publish_json_overlays(*, source_root: str | Path, memory_path: str | Path,
             raise ReleaseError(f"譯文驗證失敗：{entry.key}（{validation[0].code}）")
         grouped.setdefault(relative, []).append((pointer, entry.translation, entry))
     if not grouped:
-        raise ReleaseError("沒有可發布的 locked 或 translated 譯文")
+        return {"release_id": "", "path": "", "files": "0"}
 
     staged: dict[str, bytes] = {}
     for relative, entries in grouped.items():

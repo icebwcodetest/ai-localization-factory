@@ -41,7 +41,8 @@ class MemoryTests(unittest.TestCase):
             stale = memory.update_source(key="x", source="Open file", source_location="a.json")
             self.assertEqual(stale.translation, "開啟")
             self.assertEqual(stale.status, "stale")
-            self.assertFalse(stale.human_confirmed)
+            self.assertTrue(stale.human_confirmed)
+            self.assertEqual(stale.previous_translation, "開啟")
             payload = json.loads(json.dumps(stale.__dict__))
             self.assertEqual(payload["source"], "Open file")
 

@@ -1,9 +1,10 @@
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from ai_localization_factory.project_manager import initialize_project
+from ai_localization_factory.project_manager import initialize_from_app_url, initialize_project
 
 
 class ProjectManagerTests(unittest.TestCase):
@@ -21,9 +22,15 @@ class ProjectManagerTests(unittest.TestCase):
             workflow = (target / ".github/workflows/語系維護.yml").read_text(encoding="utf-8")
             self.assertIn('cron: "15 */6 * * *"', workflow)
             self.assertIn('cron: "0 3 * * *"', workflow)
+            self.assertIn("github.event_name == 'push'", workflow)
             self.assertIn("inputs.operation == 'pause'", workflow)
             self.assertIn("ai_localization_factory release", workflow)
+            self.assertIn("steps.catalog.outputs.catalog_path", workflow)
             self.assertFalse((target / "upstream").exists())
+            self.assertTrue((target / ".git").is_dir())
+            self.assertEqual(subprocess.check_output(
+                ["git", "-C", str(target), "log", "-1", "--format=%s"], text=True).strip(),
+                "初始化獨立繁中語系專案")
 
     def test_refuses_to_overwrite_nonempty_destination(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -48,6 +55,16 @@ class ProjectManagerTests(unittest.TestCase):
                 initialize_project(upstream_repository="example/app",
                                    translation_repository="example/app",
                                    destination=Path(directory) / "new")
+
+    def test_create_from_app_url_derives_translation_repo_and_commits_locally(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = initialize_from_app_url(upstream_repository="https://github.com/example/app.git",
+                                             translation_owner="icebwcodetest",
+                                             workspace=directory)
+            self.assertEqual(target.name, "app-zh-tw")
+            self.assertEqual(subprocess.check_output(
+                ["git", "-C", str(target), "remote", "get-url", "origin"], text=True).strip(),
+                "https://github.com/icebwcodetest/app-zh-tw.git")
 
 
 if __name__ == "__main__":

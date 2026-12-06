@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from typing import Iterable
 
 from .adapters.base import ExtractedMessage
-from .memory import TranslationEntry, TranslationMemory, source_fingerprint
+from .memory import TranslationMemory, source_fingerprint
+from .repair import suggest_exact_reuse
 
 
 @dataclass(frozen=True)
@@ -35,13 +36,14 @@ def calculate_diff(messages: Iterable[ExtractedMessage], memory: TranslationMemo
             raise ValueError(f"提取結果有重複鍵：{message.key}")
         current[message.key] = message
         saved = memory.get(message.key)
-        if saved is None:
+        if saved is None or saved.status == "removed":
             added.append(message)
         elif saved.source_hash != source_fingerprint(message.source) or saved.context != message.context:
             changed.append(message)
         else:
             unchanged.append(message)
-    removed = tuple(sorted(set(entry.key for entry in memory.entries()) - current.keys()))
+    active_keys = {entry.key for entry in memory.entries() if entry.status != "removed"}
+    removed = tuple(sorted(active_keys - current.keys()))
     return MessageDiff(tuple(added), tuple(changed), tuple(unchanged), removed)
 
 
@@ -52,25 +54,4 @@ def synchronize_memory(diff: MessageDiff, memory: TranslationMemory) -> None:
                              source_location=message.location, context=message.context)
     for key in diff.removed_keys:
         memory.mark_removed(key)
-    _suggest_exact_reuse(diff.added, memory)
-
-
-def _suggest_exact_reuse(added: tuple[ExtractedMessage, ...], memory: TranslationMemory) -> None:
-    """只將唯一、同語系且上下文相同的舊譯文列為候選，不提升人工確認狀態。"""
-    candidates: dict[tuple[str, str | None, str], set[str]] = {}
-    for entry in memory.entries():
-        if entry.status not in {"locked", "translated"} or not entry.translation:
-            continue
-        candidates.setdefault((entry.source, entry.context, entry.locale), set()).add(entry.translation)
-    for message in added:
-        existing = memory.get(message.key)
-        if existing is None or existing.translation:
-            continue
-        matches = candidates.get((message.source, message.context, existing.locale), set())
-        if len(matches) != 1:
-            continue
-        memory.upsert(TranslationEntry.create(
-            key=message.key, source=message.source, source_location=message.location,
-            context=message.context, locale=existing.locale, translation=next(iter(matches)),
-            status="candidate", human_confirmed=False,
-        ))
+    suggest_exact_reuse(diff.added, memory)

@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import re
+import subprocess
 from pathlib import Path
 
 from .config import _repository
@@ -10,7 +13,7 @@ from .config import _repository
 
 def initialize_project(*, upstream_repository: str, translation_repository: str,
                        destination: str | Path, name: str | None = None,
-                       ref: str = "main", catalog_path: str = "locales") -> Path:
+                       ref: str = "main", catalog_path: str = "auto") -> Path:
     upstream = _repository(upstream_repository, "upstream.repository")
     translations = _repository(translation_repository, "translation_repository")
     if upstream.casefold() == translations.casefold():
@@ -56,22 +59,56 @@ def initialize_project(*, upstream_repository: str, translation_repository: str,
         f"上游：`{upstream}@{ref.strip()}`。此儲存庫只保存 `{project_name}` 的繁體中文語系、"
         "永久翻譯記憶與同步報告；App 原始碼及建置產物由上游維護。\n\n"
         "`project.json` 設定來源與目標語系。`localization/translation-memory.json`"
-        " 以 Git 永久保存翻譯及人工鎖定狀態。來源變更後，舊譯文會保留並標示待複核。\n\n"
-        f"目前設定的既有語系目錄：`{catalog.as_posix()}`。請在啟用自動同步前確認該路徑包含來源語系檔；"
-        "沒有此目錄或原始碼內嵌字串的 App，需先加入對應 Adapter。\n",
+        " 以 Git 永久保存翻譯及人工鎖定狀態。來源變更後，舊譯文會保留並標示待複核。\n\n" +
+        ("已設定自動偵測既有語系目錄。" if catalog.as_posix() == "auto"
+         else f"目前設定的既有語系目錄：`{catalog.as_posix()}`。")
+        + "沒有可辨識的語系目錄或原始碼內嵌字串的 App，需先加入對應 Adapter。\n",
         encoding="utf-8")
     workflows = root / ".github" / "workflows"
     workflows.mkdir(parents=True, exist_ok=True)
     (workflows / "語系維護.yml").write_text(_maintenance_workflow(upstream, ref.strip(), catalog.as_posix()),
                                              encoding="utf-8")
+    subprocess.run(["git", "init", "--quiet", "--initial-branch=main", str(root)],
+                   check=True, capture_output=True, text=True)
+    subprocess.run(["git", "-C", str(root), "remote", "add", "origin",
+                    f"https://github.com/{translations}.git"],
+                   check=True, capture_output=True, text=True)
+    subprocess.run(["git", "-C", str(root), "add", "--all"],
+                   check=True, capture_output=True, text=True)
+    git_env = os.environ.copy()
+    git_env.setdefault("GIT_AUTHOR_NAME", "AI Localization Factory")
+    git_env.setdefault("GIT_AUTHOR_EMAIL", "localization-factory@localhost")
+    git_env.setdefault("GIT_COMMITTER_NAME", git_env["GIT_AUTHOR_NAME"])
+    git_env.setdefault("GIT_COMMITTER_EMAIL", git_env["GIT_AUTHOR_EMAIL"])
+    subprocess.run(["git", "-C", str(root), "commit", "--quiet", "-m", "初始化獨立繁中語系專案"],
+                   check=True, capture_output=True, text=True, env=git_env)
     return root
+
+
+def initialize_from_app_url(*, upstream_repository: str, workspace: str | Path,
+                            translation_owner: str | None = None,
+                            ref: str = "main", catalog_path: str = "auto") -> Path:
+    """從單一 App URL 推導獨立語系 Repository 名稱並初始化本機 Git 專案。"""
+    normalized = _repository(upstream_repository, "upstream.repository")
+    owner = translation_owner or os.environ.get("GITHUB_REPOSITORY_OWNER")
+    if not owner or not owner.strip():
+        raise ValueError("缺少目前 GitHub 帳戶擁有者；請由 AI 專案管理器傳入已連線帳戶名稱")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", owner.strip()):
+        raise ValueError("GitHub 帳戶名稱格式錯誤")
+    slug = normalized.split("/", 1)[1].removesuffix(".git")
+    translation_name = slug if slug.lower().endswith("-zh-tw") else f"{slug}-zh-tw"
+    translation_repository = f"{owner.strip()}/{translation_name}"
+    destination = Path(workspace) / translation_name
+    return initialize_project(upstream_repository=normalized,
+                              translation_repository=translation_repository,
+                              destination=destination, name=slug, ref=ref,
+                              catalog_path=catalog_path)
 
 
 def _maintenance_workflow(upstream: str, ref: str, catalog_path: str) -> str:
     # JSON string literals are valid YAML scalars and safely quote user-supplied values.
     upstream_yaml = json.dumps(upstream, ensure_ascii=False)
     ref_yaml = json.dumps(ref, ensure_ascii=False)
-    catalog_yaml = json.dumps(catalog_path, ensure_ascii=False)
     return f'''name: App 繁中語系維護
 
 on:
@@ -83,6 +120,11 @@ on:
         required: true
         default: sync
         options: [sync, health, publish, rollback, pause, resume]
+  push:
+    branches: [main]
+    paths:
+      - "localization/translation-memory.json"
+      - "localization/術語表.json"
   schedule:
     - cron: "15 */6 * * *"
     - cron: "0 3 * * *"
@@ -129,22 +171,56 @@ jobs:
           repository: icebwcodetest/ai-localization-factory
           ref: main
           path: .factory
+      - name: 讀取 provider 設定
+        id: project
+        run: python3 -c 'import json; print("provider=" + json.load(open("project.json", encoding="utf-8"))["translation"]["provider"])' >> "$GITHUB_OUTPUT"
       - name: 執行每日健康檢查
         if: ${{{{ (github.event_name == 'schedule' && github.event.schedule == '0 3 * * *') || (github.event_name == 'workflow_dispatch' && inputs.operation == 'health') }}}}
-        run: PYTHONPATH=.factory/src python3 -m ai_localization_factory health --memory localization/translation-memory.json --terminology localization/術語表.json
+        id: health
+        run: PYTHONPATH=.factory/src python3 -m ai_localization_factory health --memory localization/translation-memory.json --terminology localization/術語表.json --output-root .
       - name: 取出 App 上游語系檔
-        if: ${{{{ (github.event_name == 'schedule' && github.event.schedule != '0 3 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.operation == 'sync' || inputs.operation == 'publish' || inputs.operation == 'rollback')) }}}}
+        if: ${{{{ (github.event_name == 'schedule' && github.event.schedule != '0 3 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.operation == 'sync' || inputs.operation == 'publish' || inputs.operation == 'rollback')) || github.event_name == 'push' }}}}
         uses: actions/checkout@v4
         with:
           repository: {upstream_yaml}
           ref: {ref_yaml}
           path: upstream
           fetch-depth: 1
+      - name: 分析 App 並選擇語系目錄
+        id: catalog
+        if: ${{{{ (github.event_name == 'schedule' && github.event.schedule != '0 3 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.operation == 'sync' || inputs.operation == 'publish' || inputs.operation == 'rollback')) || github.event_name == 'push' }}}}
+        env:
+          PYTHONPATH: .factory/src
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from ai_localization_factory.analyzer import analyze_repository
+          config = json.loads(Path("project.json").read_text(encoding="utf-8"))
+          requested = config.get("catalog_path", "auto")
+          report = analyze_repository("upstream")
+          if requested == "auto":
+              candidates = report.suggested_catalog_roots
+              if not candidates:
+                  raise SystemExit("找不到既有語系目錄；此 App 需要原始碼 Adapter，未執行翻譯或建置。")
+              requested = candidates[0]
+          if not (Path("upstream") / requested).is_dir():
+              raise SystemExit(f"設定的語系目錄不存在：{{requested}}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"catalog_path={{requested}}\\n")
+          print("技術：" + ", ".join(report.technologies))
+          print(f"已盤點 {{report.supported_format_count}} 個語系檔")
+          PY
       - name: 增量同步上游字串
         if: ${{{{ (github.event_name == 'schedule' && github.event.schedule != '0 3 * * *') || (github.event_name == 'workflow_dispatch' && inputs.operation == 'sync') }}}}
         env:
-          CATALOG_PATH: {catalog_yaml}
+          CATALOG_PATH: ${{{{ steps.catalog.outputs.catalog_path }}}}
         run: PYTHONPATH=.factory/src python3 -m ai_localization_factory sync --source-root "upstream/$CATALOG_PATH" --memory localization/translation-memory.json --pending localization/pending-translations.json
+      - name: 增量 AI 翻譯
+        if: ${{{{ steps.project.outputs.provider != 'none' && ((github.event_name == 'schedule' && github.event.schedule != '0 3 * * *') || (github.event_name == 'workflow_dispatch' && inputs.operation == 'sync') || github.event_name == 'push') }}}}
+        continue-on-error: true
+        run: PYTHONPATH=.factory/src python3 -m ai_localization_factory translate --provider "${{{{ steps.project.outputs.provider }}}}" --memory localization/translation-memory.json --pending localization/pending-translations.json --terminology localization/術語表.json
       - name: 建立翻譯佇列檢視 PR
         if: ${{{{ (github.event_name == 'schedule' && github.event.schedule != '0 3 * * *') || (github.event_name == 'workflow_dispatch' && inputs.operation == 'sync') }}}}
         uses: peter-evans/create-pull-request@v7
@@ -154,15 +230,17 @@ jobs:
           branch: automation/localization-sync
           delete-branch: true
       - name: 發布已確認語系覆蓋層
-        if: ${{{{ github.event_name == 'workflow_dispatch' && inputs.operation == 'publish' }}}}
+        if: ${{{{ (github.event_name == 'workflow_dispatch' && inputs.operation == 'publish') || github.event_name == 'push' }}}}
         env:
-          CATALOG_PATH: {catalog_yaml}
+          CATALOG_PATH: ${{{{ steps.catalog.outputs.catalog_path }}}}
         run: PYTHONPATH=.factory/src python3 -m ai_localization_factory release --source-root "upstream/$CATALOG_PATH" --memory localization/translation-memory.json --terminology localization/術語表.json --output-root .
       - name: 回滾語系覆蓋層
-        if: ${{{{ github.event_name == 'workflow_dispatch' && inputs.operation == 'rollback' }}}}
+        id: rollback
+        if: ${{{{ (github.event_name == 'workflow_dispatch' && inputs.operation == 'rollback') || (failure() && steps.health.outcome == 'failure') }}}}
+        continue-on-error: true
         run: PYTHONPATH=.factory/src python3 -m ai_localization_factory rollback --output-root .
       - name: 建立發布或回滾檢視 PR
-        if: ${{{{ github.event_name == 'workflow_dispatch' && (inputs.operation == 'publish' || inputs.operation == 'rollback') }}}}
+        if: ${{{{ always() && ((github.event_name == 'workflow_dispatch' && (inputs.operation == 'publish' || inputs.operation == 'rollback')) || github.event_name == 'push' || steps.rollback.outcome == 'success') }}}}
         uses: peter-evans/create-pull-request@v7
         with:
           title: "i18n: 發布或回滾繁中語系覆蓋層"

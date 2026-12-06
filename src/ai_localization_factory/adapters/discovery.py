@@ -15,7 +15,10 @@ def detect_technologies(repository_root: str | Path) -> tuple[str, ...]:
             package = json.loads(package_json.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             package = {}
-        dependencies = {**package.get("dependencies", {}), **package.get("devDependencies", {})}
+        dependencies = {}
+        for section in (package.get("dependencies"), package.get("devDependencies")):
+            if isinstance(section, dict):
+                dependencies.update(section)
         if "react" in dependencies:
             found.add("react")
         if "vue" in dependencies:
@@ -23,6 +26,8 @@ def detect_technologies(repository_root: str | Path) -> tuple[str, ...]:
         if "electron" in dependencies:
             found.add("electron")
     if (root / "pyproject.toml").is_file() or (root / "setup.py").is_file():
+        found.add("python")
+    elif any(root.rglob("*.py")):
         found.add("python")
     if any(root.rglob("*.po")) or any(root.rglob("*.pot")):
         found.add("gettext")

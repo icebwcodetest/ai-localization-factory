@@ -34,6 +34,7 @@ class TranslationEntry:
     human_confirmed: bool
     updated_at: str
     source_hash: str
+    previous_translation: str | None = None
 
     @classmethod
     def create(
@@ -81,7 +82,7 @@ class TranslationMemory:
             entry = TranslationEntry(**raw)
             if entry.key != key or entry.source_hash != source_fingerprint(entry.source):
                 raise ValueError(f"翻譯記憶項目鍵或來源指紋不符：{key}")
-            if entry.human_confirmed and entry.status != "locked":
+            if entry.human_confirmed and entry.status not in {"locked", "removed", "stale"}:
                 raise ValueError(f"人工確認項目狀態錯誤：{key}")
             loaded[key] = entry
         self._entries = loaded
@@ -107,20 +108,27 @@ class TranslationMemory:
             result = TranslationEntry.create(key=key, source=source,
                                              source_location=source_location, context=context)
         elif current.source == source and current.context == context:
-            result = replace(current, source_location=source_location)
+            if current.status == "removed":
+                restored_status = "locked" if current.human_confirmed else (
+                    "candidate" if current.translation else "pending"
+                )
+                result = replace(current, status=restored_status,
+                                 source_location=source_location, updated_at=_now())
+            else:
+                result = replace(current, source_location=source_location)
         else:
             # Keep the previous translation for review, but make it unavailable to release.
             result = replace(current, source=source, source_hash=source_fingerprint(source),
                              source_location=source_location, context=context,
-                             status="stale", human_confirmed=False, updated_at=_now())
+                             status="stale", previous_translation=(current.translation or current.previous_translation),
+                             updated_at=_now())
         self._entries[key] = result
         return result
 
     def mark_removed(self, key: str) -> None:
         current = self._entries.get(key)
-        if current is not None and current.status != "locked":
-            self._entries[key] = replace(current, status="removed", human_confirmed=False,
-                                          updated_at=_now())
+        if current is not None and current.status != "removed":
+            self._entries[key] = replace(current, status="removed", updated_at=_now())
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

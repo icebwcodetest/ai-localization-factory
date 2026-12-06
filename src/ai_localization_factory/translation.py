@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import json
+import importlib
 from importlib.metadata import entry_points
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +23,16 @@ class TranslationProvider(Protocol):
 
 def load_provider(name: str) -> TranslationProvider:
     """從可選套件 Entry Point 載入翻譯服務；核心不預設任何外部或付費服務。"""
+    if ":" in name:
+        module_name, separator, factory_name = name.partition(":")
+        if (not separator or not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", module_name)
+                or not re.fullmatch(r"[A-Za-z_]\w*", factory_name)):
+            raise ValueError("provider 匯入路徑格式錯誤，應為 package.module:Provider")
+        factory = getattr(importlib.import_module(module_name), factory_name)
+        provider = factory()
+        if not callable(getattr(provider, "translate", None)):
+            raise TypeError(f"翻譯供應者缺少 translate()：{name}")
+        return provider
     matches = [point for point in entry_points(group="ai_localization_factory.providers")
                if point.name == name]
     if not matches:

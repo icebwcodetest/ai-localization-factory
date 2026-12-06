@@ -33,7 +33,7 @@ class ProjectConfig:
     locale: str
     translation_repository: str
     build_policy: BuildPolicy
-    catalog_path: str = "locales"
+    catalog_path: str = "auto"
     translation_provider: str = "none"
     allow_paid_translation: bool = False
 
@@ -85,7 +85,7 @@ def parse_config(data: object) -> ProjectConfig:
     translation_repository = _repository(data.get("translation_repository"), "translation_repository")
     if upstream_repository.casefold() == translation_repository.casefold():
         raise ConfigError("語系 Repository 必須與 App 上游 Repository 分開")
-    catalog_path = data.get("catalog_path", "locales")
+    catalog_path = data.get("catalog_path", "auto")
     if not isinstance(catalog_path, str) or not catalog_path.strip():
         raise ConfigError("catalog_path 必須是 Repository 內的相對路徑")
     catalog = PurePosixPath(catalog_path)
@@ -98,6 +98,8 @@ def parse_config(data: object) -> ProjectConfig:
     allow_paid = translation_data.get("allow_paid", False)
     if not isinstance(provider, str) or not provider.strip():
         raise ConfigError("translation.provider 必須是非空字串")
+    if not re.fullmatch(r"[A-Za-z0-9_.:-]+", provider.strip()):
+        raise ConfigError("translation.provider 名稱格式錯誤")
     if not isinstance(allow_paid, bool):
         raise ConfigError("translation.allow_paid 必須是布林值")
     return ProjectConfig(

@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import argparse
+import json
+import subprocess
 import sys
 
 from .config import ConfigError, load_config
 from .adapters.formats import UnsupportedFormatError
 from .synchronization import synchronize_catalogs
-from .project_manager import initialize_project
+from .project_manager import initialize_from_app_url, initialize_project
 from .release import ReleaseError, publish_json_overlays, rollback_release
 from .health import inspect_memory
+from .engine import translate_pending
+from .translation import load_provider
+from .analyzer import analyze_repository, report_dict
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -28,7 +33,13 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--destination", required=True, help="新語系專案目錄")
     init.add_argument("--name", help="App 顯示名稱")
     init.add_argument("--ref", default="main", help="上游分支，預設 main")
-    init.add_argument("--catalog-path", default="locales", help="上游既有語系目錄，相對於 Repository 根目錄")
+    init.add_argument("--catalog-path", default="auto", help="上游既有語系目錄；auto 會由 Analyzer 偵測")
+    create = subparsers.add_parser("create-project", help="依 App GitHub URL 建立本機獨立語系專案")
+    create.add_argument("upstream_repository", help="App 官方 GitHub URL 或 owner/name")
+    create.add_argument("--owner", help="語系 Repository 擁有者；預設使用 GITHUB_REPOSITORY_OWNER")
+    create.add_argument("--workspace", default="../localization-projects", help="語系專案工作目錄")
+    create.add_argument("--ref", default="main", help="App 上游分支")
+    create.add_argument("--catalog-path", default="auto", help="上游語系目錄；auto 會由 Analyzer 偵測")
     release = subparsers.add_parser("release", help="發布已確認的 JSON／ARB 語系覆蓋層")
     release.add_argument("--source-root", required=True, help="上游既有語系檔目錄")
     release.add_argument("--memory", default="localization/translation-memory.json", help="永久翻譯記憶路徑")
@@ -40,6 +51,15 @@ def build_parser() -> argparse.ArgumentParser:
     health = subparsers.add_parser("health", help="檢查翻譯記憶及已發布譯文")
     health.add_argument("--memory", default="localization/translation-memory.json", help="永久翻譯記憶路徑")
     health.add_argument("--terminology", default="localization/術語表.json", help="臺灣繁中術語表路徑")
+    health.add_argument("--output-root", default=".", help="已發布語系版本根路徑")
+    translate = subparsers.add_parser("translate", help="使用已安裝的 provider 外掛增量翻譯")
+    translate.add_argument("--config", default="project.json", help="語系專案設定檔")
+    translate.add_argument("--provider", help="覆寫設定中的 provider 名稱")
+    translate.add_argument("--memory", default="localization/translation-memory.json", help="永久翻譯記憶路徑")
+    translate.add_argument("--pending", default="localization/pending-translations.json", help="待翻譯佇列路徑")
+    translate.add_argument("--terminology", default="localization/術語表.json", help="臺灣繁中術語表路徑")
+    analyze = subparsers.add_parser("analyze", help="盤點 App 技術與既有語系資源")
+    analyze.add_argument("root", nargs="?", default=".", help="已取得的 App 原始碼目錄")
     return parser
 
 
@@ -77,6 +97,16 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         print(f"已建立語系專案骨架：{path}")
         return 0
+    if args.command == "create-project":
+        try:
+            path = initialize_from_app_url(upstream_repository=args.upstream_repository,
+                                           translation_owner=args.owner, workspace=args.workspace,
+                                           ref=args.ref, catalog_path=args.catalog_path)
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            print(f"建立失敗：{error}", file=sys.stderr)
+            return 2
+        print(f"已建立並提交獨立繁中語系 Repository：{path}")
+        return 0
     if args.command == "release":
         try:
             result = publish_json_overlays(source_root=args.source_root,
@@ -85,7 +115,10 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError) as error:
             print(f"發布失敗：{error}", file=sys.stderr)
             return 2
-        print(f"已發布 {result['release_id']}，涵蓋 {result['files']} 個語系檔。")
+        if not result["release_id"]:
+            print("沒有可發布的已確認譯文；略過發布。")
+        else:
+            print(f"已發布 {result['release_id']}，涵蓋 {result['files']} 個語系檔。")
         return 0
     if args.command == "rollback":
         try:
@@ -97,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "health":
         try:
-            counts, issues = inspect_memory(args.memory, args.terminology)
+            counts, issues = inspect_memory(args.memory, args.terminology, args.output_root)
         except (OSError, ValueError) as error:
             print(f"健康檢查失敗：{error}", file=sys.stderr)
             return 2
@@ -107,5 +140,34 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"錯誤：{issue}", file=sys.stderr)
             return 1
         print("翻譯記憶健康檢查通過。")
+        return 0
+    if args.command == "translate":
+        try:
+            config = load_config(args.config)
+            provider_name = args.provider or config.translation_provider
+            if provider_name == "none":
+                print("未設定翻譯 provider；保留待處理佇列且不呼叫外部服務。")
+                return 0
+            provider = load_provider(provider_name)
+            if getattr(provider, "requires_paid", True) and not config.allow_paid_translation:
+                print(f"provider {provider_name} 可能產生費用；目前設定禁止付費呼叫。", file=sys.stderr)
+                return 2
+            count, issues = translate_pending(provider=provider, memory_path=args.memory,
+                                              pending_path=args.pending, terminology_path=args.terminology,
+                                              target_locale=config.locale)
+        except (OSError, ValueError, TypeError, ImportError) as error:
+            print(f"增量翻譯失敗：{error}", file=sys.stderr)
+            return 2
+        print(f"已翻譯 {count} 筆增量字串。")
+        for issue in issues:
+            print(f"待複核 {issue.key}：{issue.detail}", file=sys.stderr)
+        return 1 if issues else 0
+    if args.command == "analyze":
+        try:
+            report = analyze_repository(args.root)
+        except (OSError, ValueError) as error:
+            print(f"分析失敗：{error}", file=sys.stderr)
+            return 2
+        print(json.dumps(report_dict(report), ensure_ascii=False, indent=2))
         return 0
     return 2

@@ -1,9 +1,11 @@
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from ai_localization_factory.synchronization import synchronize_catalogs
+from ai_localization_factory.memory import TranslationMemory
 
 
 class SynchronizationTests(unittest.TestCase):
@@ -43,6 +45,31 @@ class SynchronizationTests(unittest.TestCase):
             self.assertEqual(json.loads(pending.read_text(encoding="utf-8"))["entries"], [])
             memory_payload = json.loads(memory.read_text(encoding="utf-8"))
             self.assertEqual(memory_payload["entries"]["en.json:/save"]["status"], "removed")
+            again = synchronize_catalogs(source_root=source, memory_path=memory, pending_path=pending)
+            self.assertFalse(again.changed)
+
+    def test_reappearing_translation_restores_human_locked_entry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            source.mkdir()
+            catalog = source / "en.json"
+            catalog.write_text('{"save":"Save"}', encoding="utf-8")
+            memory, pending = root / "memory.json", root / "pending.json"
+            synchronize_catalogs(source_root=source, memory_path=memory, pending_path=pending)
+            saved = TranslationMemory(memory)
+            entry = saved.get("en.json:/save")
+            saved.upsert(replace(entry, translation="儲存", status="locked", human_confirmed=True))
+            saved.save()
+            catalog.write_text("{}", encoding="utf-8")
+            synchronize_catalogs(source_root=source, memory_path=memory, pending_path=pending)
+            catalog.write_text('{"save":"Save"}', encoding="utf-8")
+            restored = synchronize_catalogs(source_root=source, memory_path=memory, pending_path=pending)
+            self.assertTrue(restored.changed)
+            final = TranslationMemory(memory).get("en.json:/save")
+            self.assertEqual(final.status, "locked")
+            self.assertEqual(final.translation, "儲存")
+            self.assertTrue(final.human_confirmed)
 
 
 if __name__ == "__main__":

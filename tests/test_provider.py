@@ -1,7 +1,9 @@
 import unittest
+import sys
+import types
 
 from ai_localization_factory.adapters.base import ExtractedMessage
-from ai_localization_factory.translation import translate_messages
+from ai_localization_factory.translation import load_provider, translate_messages
 
 
 class FakeProvider:
@@ -26,6 +28,15 @@ class ProviderTests(unittest.TestCase):
                                                 terminology={})
         self.assertFalse(translated)
         self.assertIn("placeholder-mismatch", {issue.code for issue in issues})
+
+    def test_loads_local_replaceable_provider_from_module_factory(self):
+        module = types.ModuleType("temporary_test_provider")
+        module.create = FakeProvider
+        sys.modules[module.__name__] = module
+        try:
+            self.assertIsInstance(load_provider("temporary_test_provider:create"), FakeProvider)
+        finally:
+            del sys.modules[module.__name__]
 
 
 if __name__ == "__main__":

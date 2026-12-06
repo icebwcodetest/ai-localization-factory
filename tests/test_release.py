@@ -36,15 +36,15 @@ class ReleaseTests(unittest.TestCase):
             current = json.loads((output / "current-release.json").read_text(encoding="utf-8"))
             self.assertEqual(current["release_id"], first["release_id"])
 
-    def test_rejects_release_when_there_are_no_confirmed_translations(self):
+    def test_skips_release_when_there_are_no_confirmed_translations(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "source"
             source.mkdir()
             (source / "en.json").write_text('{"save":"Save"}', encoding="utf-8")
-            with self.assertRaises(ValueError):
-                publish_json_overlays(source_root=source,
-                                      memory_path=root / "memory.json", output_root=root / "output")
+            result = publish_json_overlays(source_root=source,
+                                           memory_path=root / "memory.json", output_root=root / "output")
+            self.assertEqual(result["release_id"], "")
 
     def test_refuses_to_publish_when_upstream_source_changed_after_last_sync(self):
         with tempfile.TemporaryDirectory() as directory:

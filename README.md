@@ -1,51 +1,74 @@
 # AI Localization Factory
 
-可重複使用的應用程式繁體中文化平台核心。平台以獨立語系 Repository 維護翻譯，預設採用增量流程；原始 App 不會因語系更新而自動重新編譯。
+可重複使用的應用程式臺灣繁體中文化平台核心。平台把翻譯記憶與語系覆蓋層放在獨立 Git Repository，預設採用增量流程；只更新語系時不安裝 App 依賴，也不建置 App。
 
-## 目前狀態
+## 目前可用範圍
 
-已建立 Python 套件骨架、永久翻譯記憶、增量同步、格式擷取 Adapter、臺灣術語與譯文檢查、JSON／ARB 語系覆蓋發布及回滾。App 專案初始化會產生六小時同步、每日健康檢查、手動發布／回滾與暫停／恢復的 Actions 工作流程。AI 供應者呼叫、非 JSON 格式發布及專案工作流程的遠端執行仍未完成；尚未實作的能力不會視為已完成。
+- 建立獨立語系專案骨架，初始化 Git、設定上游與語系 Repository，並產生 GitHub Actions 維護流程。
+- 盤點常見語系目錄及 React、Vue、Electron、Python 專案中繼資料，不安裝 App 依賴。
+- 增量擷取 JSON、YAML（選用依賴）、PO、POT、MO、XLIFF、RESX、ARB、Properties。
+- 永久保存來源、譯文、位置、上下文、狀態、人工確認與時間；人工確認譯文優先，來源變更時保留舊譯並標記待複核。
+- 安全重用完全相同來源及上下文的舊譯作為候選，不會自行標成已確認或直接發布。
+- 透過可替換 provider 外掛翻譯待處理項目，驗證佔位符及術語；預設不連外、不呼叫翻譯服務，也不允許付費呼叫。
+- 將已確認譯文發布成獨立 JSON／ARB 覆蓋檔，版本化保存並支援回滾；可執行翻譯記憶及發布檔健康檢查。
+- 產生六小時上游同步、每日健康檢查及手動同步、健康檢查、發布、回滾、暫停與恢復工作流程。
 
-使用者已有 Hermes Agent 繁中語系 Repository，位於 `../hermes-agent-zh-hant`。其中的上游盤點、人工鎖定譯文、語系覆蓋層與驗證流程是後續 Hermes 驗證的參考來源；該 Repository 不屬於本核心專案，也不會由本專案直接修改。
+## 快速開始
 
-## 開發與驗證
-
-需求：Python 3.11 以上；核心套件只使用標準函式庫。
+需求：Python 3.11 以上、Git。核心套件使用標準函式庫；YAML 擷取需要安裝 `.[yaml]` 選用依賴。
 
 ```sh
 python -m unittest discover -s tests -v
 python -m ai_localization_factory validate-config examples/project.json
-python -m ai_localization_factory sync --source-root upstream/locales
+python -m ai_localization_factory analyze /path/to/app-source
+python -m ai_localization_factory create-project https://github.com/owner/app \
+  --owner your-github-owner --workspace ../localization-projects
+```
+
+`create-project` 只需 App GitHub URL 和語系 Repository 擁有者，即會在工作目錄建立獨立本機 Git 專案、設定 `origin` 並建立初始提交。它不會 Clone 上游，也不會在線上建立 GitHub Repository；遠端 Repository 必須先存在，之後才能推送並啟用 Actions。
+
+若需明確指定語系 Repository：
+
+```sh
 python -m ai_localization_factory init-project https://github.com/owner/app \
-  --translation-repository owner/app-zh-tw --destination ../app-zh-tw
+  --translation-repository your-github-owner/app-zh-tw \
+  --destination ../app-zh-tw
+```
+
+## 核心流程
+
+1. `analyze` 盤點上游來源和可用語系目錄。初始化設定的 `catalog_path` 預設為 `auto`，Actions 會在淺層 Checkout 後挑選最合適的既有語系目錄。
+2. `sync` 只比較新增、變更及移除的字串；無差異時不寫入記憶庫或佇列。人工確認譯文不會被機器翻譯覆寫。
+3. `translate` 只傳送待翻譯項目。provider 可透過 Python Entry Point 或 `module:factory` 插入；未設定 provider 時保留佇列、不連外。沒有隨平台附贈或設定任何 AI 服務金鑰。
+4. `release` 只輸出已確認或已驗證的 JSON／ARB 譯文；來源檔已變更但尚未同步時會拒絕發布。版本內容不變時略過發布。
+5. `health` 驗證記憶資料及目前發布版本；`rollback` 切回先前版本指標並保留歷史版本。
+
+常用命令：
+
+```sh
+python -m ai_localization_factory sync --source-root upstream/locales
+python -m ai_localization_factory translate
 python -m ai_localization_factory release --source-root upstream/locales
+python -m ai_localization_factory health
 python -m ai_localization_factory rollback
 ```
 
-## 專案設定
+## 格式與 Adapter 邊界
 
-請參考 [`examples/project.json`](examples/project.json)。上游只需提供 HTTPS GitHub Repository 網址或 `owner/name`；本機設定驗證不會 Clone 原始 App。設定會明確標示來源 Repository、目標語系、同步分支及建置策略。
+目前支援格式擷取：JSON、YAML、PO、POT、MO、XLIFF、RESX、ARB、Properties。發布寫回僅支援 JSON／ARB；其他格式目前是唯讀擷取器。React、Vue、Electron 與 Python 可由中繼資料辨識，但尚未提供從原始碼抽取內嵌字串、App 執行期掛載語系或各框架專屬整合的 Adapter。沒有既有語系目錄的 App，Workflow 會明確停止該次同步並指出需加入來源 Adapter，不會假裝已完成翻譯。
 
-## 設計原則
+建置最佳化器預設略過 App 建置；只有 Adapter 明確要求且專案政策允許時才可建置。現階段發布為獨立覆蓋檔，並不保證每個 App 都能直接載入該覆蓋檔，需由對應 Adapter 或 App 外掛完成整合。
 
-- App 原始碼、官方建置產物與語系資料分開管理。
-- 僅對受影響字串執行提取、翻譯與驗證；沒有變更就略過。
-- 人工確認譯文優先，翻譯提供者必須可替換，且不得預設呼叫付費服務。
-- 精確相同原文及上下文可沿用舊譯作為 `candidate`；不會自動升級為人工確認或直接發布。
-- 翻譯供應者以 Python Entry Point 外掛替換；沒有選定 provider 時不會呼叫外部服務，初始化設定也預設 `provider=none`、`allow_paid=false`。
-- 先使用外部語系檔、外掛或覆蓋層；只有 Adapter 明確要求時才考慮封裝或建置。
-- Git 保存可審核的翻譯歷史；執行環境快取不是永久記憶庫。
+## 自動化與安全預設
 
-## 目前可用格式擷取器
+初始化器會在語系 Repository 產生 `.github/workflows/語系維護.yml`。工作流程以淺層方式取得上游來源，不安裝 App 套件、不編譯 App；利用 GitHub Actions 的工作目錄完成分析、同步及發佈檔案。翻譯記憶與術語表由 Git 版本控制永久保存，Actions 快取不是資料來源。
 
-`extract_catalog()` 可讀取 JSON、ARB、Properties、PO/POT、XLIFF、RESX、MO；YAML 需安裝 `.[yaml]` 選用依賴。這一階段提供唯讀字串提取，尚未提供各格式的語系檔寫回器或二進位 MO 編譯器。React、Vue、Electron 與 Python 會透過專案中繼資料辨識；實際程式碼字串掃描與執行期語系覆蓋仍需各自 Adapter。
+新專案預設 `translation.provider=none`、`translation.allow_paid=false`。啟用 provider 需要在語系 Repository 安裝相應外掛並設定其憑證；平台不會自行建立金鑰、啟用付費服務或猜測免費額度。GitHub Actions 工作流程本身尚未在使用者的遠端 Repository 執行，因此排程、PR 權限、遠端發布和回滾仍需在已建立並授權的 GitHub Repository 實際啟用後驗證。
 
-目前發布器只接受 JSON／ARB 中狀態為 `locked` 或 `translated` 的譯文，並根據來源檔產生獨立 `locales/zh-TW` 覆蓋檔；不建置 App。每次內容變更以雜湊版本保存，`rollback` 只切換目前版本指標，保留所有舊版本。
+## Hermes WebUI 驗證
 
-## GitHub Repository
+已對照現有 Hermes WebUI 繁中覆蓋成果與上游語系檔：284 個翻譯鍵均相符，沒有衝突。驗證紀錄位於 [`docs/Hermes-WebUI繁中驗證紀錄.md`](docs/Hermes-WebUI繁中驗證紀錄.md)。既有 Hermes 工作目錄未被修改。
 
-本機核心 Repository 路徑為 `workspace/ai-localization-factory`。目前 GitHub 連線能讀取 Repository、分支及檔案，但沒有建立 Repository 的操作；同名公開 Repository `Eugene-Brodskiy/ai-localization-factory` 不屬於使用者且無推送權限。請勿把本專案推送至該 Repository。
+## GitHub 遠端狀態
 
-初始化器產生的 Actions 工作流程會取用 `icebwcodetest/ai-localization-factory`。此核心 Repository 尚未推送到該位置前，新專案的雲端工作流程無法啟動；本機流程與測試不依賴 GitHub 憑證。
-
-Hermes WebUI 上游覆蓋驗證紀錄：[Hermes-WebUI繁中驗證紀錄.md](docs/Hermes-WebUI繁中驗證紀錄.md)。
+本機核心 Repository 位於 `workspace/ai-localization-factory`。目前可用 GitHub 連線沒有建立 Repository 或推送程式碼的權限，現存 CLI 認證也無效；同名公開 Repository `Eugene-Brodskiy/ai-localization-factory` 不屬於使用者，因此不得推送至該處。初始化 Workflow 目前設定取用 `icebwcodetest/ai-localization-factory`；在核心 Repository 實際建立並推送至該位置之前，產生的雲端 Workflow 無法執行。
