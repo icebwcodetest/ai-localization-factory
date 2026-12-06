@@ -140,8 +140,9 @@ class ProjectManagerTests(unittest.TestCase):
                     return subprocess.CompletedProcess(command, 0, "icebwcodetest\n", "")
                 return run(command, **kwargs)
 
-            with patch("ai_localization_factory.project_manager.subprocess.run", side_effect=fake_run) as gh:
-                target = initialize_from_app_url(upstream_repository="example/app", workspace=directory)
+            with patch.dict("os.environ", {"GITHUB_REPOSITORY_OWNER": ""}):
+                with patch("ai_localization_factory.project_manager.subprocess.run", side_effect=fake_run) as gh:
+                    target = initialize_from_app_url(upstream_repository="example/app", workspace=directory)
             self.assertEqual(gh.call_args_list[0].args[0], ["gh", "api", "user", "--jq", ".login"])
             self.assertEqual(subprocess.check_output(
                 ["git", "-C", str(target), "remote", "get-url", "origin"], text=True).strip(),
