@@ -69,7 +69,7 @@ python -m ai_localization_factory rollback
 
 ## Hermes WebUI 驗證
 
-已對照現有 Hermes WebUI 繁中覆蓋成果與上游語系檔：284 個翻譯鍵均相符，沒有衝突。驗證紀錄位於 [`docs/Hermes-WebUI繁中驗證紀錄.md`](docs/Hermes-WebUI繁中驗證紀錄.md)。
+已對照現有 Hermes WebUI 繁中覆蓋成果與上游語系檔：284 個翻譯鍵均相符，沒有衝突。驗證紀錄位於 [`docs/Hermes-WebUI繁中驗證紀錄.md`](docs/Hermes-WebUI繁中驗證紀錄.md)。Factory、Hermes 與 Codex 整合狀態及未完成的自動化範圍，見 [`docs/整合交付狀態.md`](docs/整合交付狀態.md)。
 
 ## GitHub 遠端狀態
 
