@@ -64,7 +64,7 @@ class OfflineOpusMTProvider:
         for message in eligible:
             text, restore = _protect(message.source, terminology)
             protected.append(restore)
-            encoded.append(source_processor.encode(">>cmn_Hans<<" + text, out_type=str))
+            encoded.append(source_processor.encode(">>cmn_Hans<< " + text, out_type=str))
         results = translator.translate_batch(encoded, beam_size=1, max_decoding_length=256)
         output: dict[str, str] = {}
         for message, result, restore in zip(eligible, results, protected):
