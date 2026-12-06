@@ -11,7 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 
-TranslationStatus = Literal["pending", "candidate", "translated", "locked", "stale"]
+TranslationStatus = Literal["pending", "candidate", "translated", "locked", "stale", "removed"]
 
 
 def source_fingerprint(source: str) -> str:
@@ -115,6 +115,12 @@ class TranslationMemory:
                              status="stale", human_confirmed=False, updated_at=_now())
         self._entries[key] = result
         return result
+
+    def mark_removed(self, key: str) -> None:
+        current = self._entries.get(key)
+        if current is not None and current.status != "locked":
+            self._entries[key] = replace(current, status="removed", human_confirmed=False,
+                                          updated_at=_now())
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

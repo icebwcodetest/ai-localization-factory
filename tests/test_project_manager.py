@@ -1,0 +1,42 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from ai_localization_factory.project_manager import initialize_project
+
+
+class ProjectManagerTests(unittest.TestCase):
+    def test_creates_isolated_translation_project_without_cloning(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "sample-zh-tw"
+            initialize_project(upstream_repository="https://github.com/example/sample-app.git",
+                              translation_repository="icebw/sample-app-zh-tw",
+                              destination=target, catalog_path="src/locales")
+            config = json.loads((target / "project.json").read_text(encoding="utf-8"))
+            self.assertEqual(config["upstream"]["repository"], "example/sample-app")
+            self.assertEqual(config["catalog_path"], "src/locales")
+            self.assertFalse(config["build_policy"]["allow_source_build"])
+            self.assertTrue((target / "localization/translation-memory.json").is_file())
+            self.assertFalse((target / "upstream").exists())
+
+    def test_refuses_to_overwrite_nonempty_destination(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "project"
+            target.mkdir()
+            (target / "keep.txt").write_text("keep", encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                initialize_project(upstream_repository="example/app",
+                                   translation_repository="icebw/app-zh-tw", destination=target)
+            self.assertEqual((target / "keep.txt").read_text(encoding="utf-8"), "keep")
+
+    def test_rejects_catalog_path_traversal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                initialize_project(upstream_repository="example/app",
+                                   translation_repository="icebw/app-zh-tw",
+                                   destination=Path(directory) / "new", catalog_path="../app")
+
+
+if __name__ == "__main__":
+    unittest.main()

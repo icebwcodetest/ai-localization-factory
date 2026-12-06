@@ -50,3 +50,5 @@ def synchronize_memory(diff: MessageDiff, memory: TranslationMemory) -> None:
     for message in (*diff.added, *diff.changed):
         memory.update_source(key=message.key, source=message.source,
                              source_location=message.location, context=message.context)
+    for key in diff.removed_keys:
+        memory.mark_removed(key)

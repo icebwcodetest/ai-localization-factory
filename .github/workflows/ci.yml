@@ -1,0 +1,31 @@
+name: 核心測試
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 取出平台程式碼
+        uses: actions/checkout@v4
+      - name: 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 執行單元測試
+        run: PYTHONPATH=src python -m unittest discover -s tests -v
+      - name: 檢查 Python 語法
+        run: python -m compileall -q src tests
+      - name: 驗證範例專案設定
+        run: PYTHONPATH=src python -m ai_localization_factory validate-config examples/project.json

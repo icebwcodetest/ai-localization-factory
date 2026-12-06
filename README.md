@@ -4,7 +4,7 @@
 
 ## 目前狀態
 
-Phase 1–5 已建立 Python 套件骨架、專案設定驗證器、永久翻譯記憶、增量差異、翻譯供應者介面、品質檢查、格式擷取 Adapter 與測試。翻譯供應者呼叫、排程、發布及回滾尚未接通；尚未實作的能力不會視為已完成。
+Phase 1–5 已建立 Python 套件骨架、專案設定驗證器、永久翻譯記憶、增量差異、翻譯供應者介面、品質檢查、格式擷取 Adapter 與測試。Phase 6 的核心 CI 已建立；App 專案的上游排程、翻譯供應者呼叫、發布及回滾尚未接通，尚未實作的能力不會視為已完成。
 
 使用者已有 Hermes Agent 繁中語系 Repository，位於 `../hermes-agent-zh-hant`。其中的上游盤點、人工鎖定譯文、語系覆蓋層與驗證流程是後續 Hermes 驗證的參考來源；該 Repository 不屬於本核心專案，也不會由本專案直接修改。
 
@@ -15,6 +15,9 @@ Phase 1–5 已建立 Python 套件骨架、專案設定驗證器、永久翻譯
 ```sh
 python -m unittest discover -s tests -v
 python -m ai_localization_factory validate-config examples/project.json
+python -m ai_localization_factory sync --source-root upstream/locales
+python -m ai_localization_factory init-project https://github.com/owner/app \
+  --translation-repository owner/app-zh-tw --destination ../app-zh-tw
 ```
 
 ## 專案設定
