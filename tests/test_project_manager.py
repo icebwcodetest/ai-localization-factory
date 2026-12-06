@@ -33,6 +33,14 @@ class ProjectManagerTests(unittest.TestCase):
             self.assertIn("actions/upload-artifact@v4", workflow)
             self.assertIn("localization/pending-translations.json", workflow)
             self.assertIn("TEST_REPORT.md", workflow)
+            sync_pr = workflow.split("name: 建立翻譯佇列檢視 PR", 1)[1].split(
+                "name: 發布已確認語系覆蓋層", 1)[0]
+            release_pr = workflow.split("name: 建立發布或回滾檢視 PR", 1)[1].split(
+                "name: 保存本次執行紀錄", 1)[0]
+            for record in ("SYNC_STATUS.json", "TASK_STATE.json", "CHANGELOG.md"):
+                self.assertIn(record, sync_pr)
+            for record in ("TEST_REPORT.json", "RELEASE_HISTORY.json", "TASK_STATE.json"):
+                self.assertIn(record, release_pr)
             self.assertFalse((target / "upstream").exists())
             self.assertTrue((target / ".git").is_dir())
             self.assertEqual(subprocess.check_output(

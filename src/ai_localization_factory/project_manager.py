@@ -238,6 +238,8 @@ jobs:
           add-paths: |
             localization/translation-memory.json
             localization/pending-translations.json
+            SYNC_STATUS.json
+            TASK_STATE.json
             CHANGELOG.md
       - name: 發布已確認語系覆蓋層
         if: ${{{{ (github.event_name == 'workflow_dispatch' && inputs.operation == 'publish') || github.event_name == 'push' }}}}
@@ -262,6 +264,9 @@ jobs:
             releases/**
             locales/zh-TW/**
             RELEASE_HISTORY.json
+            TEST_REPORT.md
+            TEST_REPORT.json
+            TASK_STATE.json
             localization/translation-memory.json
             localization/pending-translations.json
             CHANGELOG.md
