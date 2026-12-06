@@ -39,7 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--catalog-path", default="auto", help="上游既有語系目錄；auto 會由 Analyzer 偵測")
     create = subparsers.add_parser("create-project", help="依 App GitHub URL 建立本機獨立語系專案")
     create.add_argument("upstream_repository", help="App 官方 GitHub URL 或 owner/name")
-    create.add_argument("--owner", help="語系 Repository 擁有者；預設使用 GITHUB_REPOSITORY_OWNER")
+    create.add_argument("--owner", help="語系 Repository 擁有者；預設從已登入的 GitHub CLI 推導")
     create.add_argument("--workspace", default="../localization-projects", help="語系專案工作目錄")
     create.add_argument("--ref", default="default", help="App 上游分支；預設使用 Repository 預設分支")
     create.add_argument("--catalog-path", default="auto", help="上游語系目錄；auto 會由 Analyzer 偵測")

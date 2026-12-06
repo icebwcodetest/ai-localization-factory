@@ -38,6 +38,12 @@ class ProjectManagerTests(unittest.TestCase):
             self.assertIn("ai_localization_factory compact", workflow)
             self.assertIn("steps.release.outcome == 'failure'", workflow)
             self.assertIn("github.event.schedule == '0 5 * * 0'", workflow)
+            weekly_health = workflow.split("name: 每日、每週及每月語系健康檢查", 1)[1].split(
+                "name: 回滾語系覆蓋層", 1)[0]
+            upstream_cycle = workflow.split("name: 取出 App 上游語系檔", 1)[1].split(
+                "name: 每日、每週及每月語系健康檢查", 1)[0]
+            self.assertIn("github.event.schedule == '0 5 * * 0'", weekly_health)
+            self.assertNotIn("github.event.schedule == '0 5 * * 0'", upstream_cycle)
             self.assertIn("inputs.operation == 'sync' || inputs.operation == 'publish'", workflow)
             self.assertIn("steps.catalog.outputs.catalog_path", workflow)
             self.assertIn('ref: ""', workflow)

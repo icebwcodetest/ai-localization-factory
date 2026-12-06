@@ -210,7 +210,7 @@ jobs:
         id: project
         run: python3 -c 'import json; print("provider=" + json.load(open("project.json", encoding="utf-8"))["translation"]["provider"])' >> "$GITHUB_OUTPUT"
       - name: 取出 App 上游語系檔
-        if: ${{{{ (github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *' || github.event.schedule == '0 5 * * 0')) || (github.event_name == 'workflow_dispatch' && (inputs.operation == 'sync' || inputs.operation == 'publish' || inputs.operation == 'rollback')) || github.event_name == 'push' }}}}
+        if: ${{{{ (github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *')) || (github.event_name == 'workflow_dispatch' && (inputs.operation == 'sync' || inputs.operation == 'publish' || inputs.operation == 'rollback')) || github.event_name == 'push' }}}}
         uses: actions/checkout@v4
         with:
           repository: {upstream_yaml}
@@ -219,7 +219,7 @@ jobs:
           fetch-depth: 1
       - name: 分析 App 並選擇語系目錄
         id: catalog
-        if: ${{{{ (github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *' || github.event.schedule == '0 5 * * 0')) || (github.event_name == 'workflow_dispatch' && (inputs.operation == 'sync' || inputs.operation == 'publish' || inputs.operation == 'rollback')) || github.event_name == 'push' }}}}
+        if: ${{{{ (github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *')) || (github.event_name == 'workflow_dispatch' && (inputs.operation == 'sync' || inputs.operation == 'publish' || inputs.operation == 'rollback')) || github.event_name == 'push' }}}}
         env:
           PYTHONPATH: .factory/src
         run: |
@@ -244,16 +244,16 @@ jobs:
           print(f"已盤點 {{report.supported_format_count}} 個語系檔")
           PY
       - name: 增量同步上游字串
-        if: ${{{{ (github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *' || github.event.schedule == '0 5 * * 0')) || (github.event_name == 'workflow_dispatch' && inputs.operation == 'sync') }}}}
+        if: ${{{{ (github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *')) || (github.event_name == 'workflow_dispatch' && inputs.operation == 'sync') }}}}
         env:
           CATALOG_PATH: ${{{{ steps.catalog.outputs.catalog_path }}}}
         run: PYTHONPATH=.factory/src python3 -m ai_localization_factory sync --source-root "upstream/$CATALOG_PATH" --memory localization/translation-memory.json --pending localization/pending-translations.json
       - name: 增量 AI 翻譯
-        if: ${{{{ steps.project.outputs.provider != 'none' && ((github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *' || github.event.schedule == '0 5 * * 0')) || (github.event_name == 'workflow_dispatch' && inputs.operation == 'sync') || github.event_name == 'push') }}}}
+        if: ${{{{ steps.project.outputs.provider != 'none' && ((github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *')) || (github.event_name == 'workflow_dispatch' && inputs.operation == 'sync') || github.event_name == 'push') }}}}
         continue-on-error: true
         run: PYTHONPATH=.factory/src python3 -m ai_localization_factory translate --provider "${{{{ steps.project.outputs.provider }}}}" --memory localization/translation-memory.json --pending localization/pending-translations.json --terminology localization/術語表.json
       - name: 建立翻譯佇列檢視 PR
-        if: ${{{{ (github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *' || github.event.schedule == '0 5 * * 0')) || (github.event_name == 'workflow_dispatch' && inputs.operation == 'sync') }}}}
+        if: ${{{{ (github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *')) || (github.event_name == 'workflow_dispatch' && inputs.operation == 'sync') }}}}
         uses: peter-evans/create-pull-request@v7
         with:
           title: "i18n: 同步上游繁中待翻譯字串"
@@ -268,7 +268,7 @@ jobs:
             CHANGELOG.md
       - name: 發布已確認語系覆蓋層
         id: release
-        if: ${{{{ (github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *' || github.event.schedule == '0 5 * * 0')) || (github.event_name == 'workflow_dispatch' && (inputs.operation == 'sync' || inputs.operation == 'publish')) || github.event_name == 'push' }}}}
+        if: ${{{{ (github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *')) || (github.event_name == 'workflow_dispatch' && (inputs.operation == 'sync' || inputs.operation == 'publish')) || github.event_name == 'push' }}}}
         env:
           CATALOG_PATH: ${{{{ steps.catalog.outputs.catalog_path }}}}
         run: PYTHONPATH=.factory/src python3 -m ai_localization_factory release --source-root "upstream/$CATALOG_PATH" --memory localization/translation-memory.json --terminology localization/術語表.json --output-root .
@@ -297,7 +297,7 @@ jobs:
             localization/pending-translations.json
             TASK_STATE.json
       - name: 建立發布或回滾檢視 PR
-        if: ${{{{ always() && ((github.event_name == 'workflow_dispatch' && (inputs.operation == 'sync' || inputs.operation == 'publish' || inputs.operation == 'rollback')) || github.event_name == 'push' || (github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *' || github.event.schedule == '0 5 * * 0')) || steps.rollback.outcome == 'success') }}}}
+        if: ${{{{ always() && ((github.event_name == 'workflow_dispatch' && (inputs.operation == 'sync' || inputs.operation == 'publish' || inputs.operation == 'rollback')) || github.event_name == 'push' || (github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *')) || steps.rollback.outcome == 'success') }}}}
         uses: peter-evans/create-pull-request@v7
         with:
           title: "i18n: 發布或回滾繁中語系覆蓋層"

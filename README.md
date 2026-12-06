@@ -61,7 +61,7 @@ python -m ai_localization_factory rollback
 
 ## 自動化與安全預設
 
-初始化器會在語系 Repository 產生 `.github/workflows/語系維護.yml`。每六小時只同步有差異的上游文字，執行已設定的 provider，並驗證後發布覆蓋層；每日執行健康檢查，每月正規化記憶資料並重建待翻譯佇列。工作流程以淺層方式取得上游來源，不安裝 App 套件、不編譯 App；利用 GitHub Actions 的工作目錄完成分析、同步及發佈檔案。翻譯記憶與術語表由 Git 版本控制永久保存，Actions 快取不是資料來源。
+初始化器會在語系 Repository 產生 `.github/workflows/語系維護.yml`。每六小時淺層檢查上游，只同步有差異的文字，並處理可自動發布的已確認譯文；每日與每週檢查完整翻譯記憶，每週檢查不重複下載上游或呼叫翻譯 provider；每月正規化記憶資料並重建待翻譯佇列。工作流程不安裝 App 套件、不編譯 App；翻譯記憶與術語表由 Git 版本控制永久保存，Actions 快取不是資料來源。
 
 每個產生的 App 語系專案也會建立 `APP_CONFIG.yaml`、`CHANGELOG.md`、`SYNC_STATUS.json`、`TEST_REPORT.md`／`TEST_REPORT.json`、`RELEASE_HISTORY.json` 及 `TASK_STATE.json`。實際記憶庫在 `localization/translation-memory.json`，臺灣術語表在 `localization/術語表.json`。上游有變更時才將翻譯資料及變更紀錄納入檢視 PR；每次雲端執行則上傳 90 天保存的執行紀錄，無變更時不建立空 PR。
 
