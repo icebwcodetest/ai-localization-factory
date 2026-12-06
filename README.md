@@ -9,7 +9,7 @@
 - 增量擷取 JSON、YAML（選用依賴）、PO、POT、MO、XLIFF、RESX、ARB、Properties。
 - 永久保存來源、譯文、位置、上下文、狀態、人工確認與時間；人工確認譯文優先，來源變更時保留舊譯並標記待複核。
 - 安全重用完全相同來源及上下文的舊譯作為候選，不會自行標成已確認或直接發布。
-- 透過可替換 provider 外掛翻譯待處理項目，驗證佔位符及術語；預設不連外、不呼叫翻譯服務，也不允許付費呼叫。
+- 內建固定版本 OPUS-MT 離線翻譯，只處理待翻譯英文變更字串，並驗證佔位符及術語；模型下載後使用 Actions 快取，不呼叫付費 API。
 - 將已確認譯文發布成獨立 JSON／ARB 覆蓋檔，版本化保存並支援回滾；可執行翻譯記憶及發布檔健康檢查。
 - 產生每六小時增量同步與發布、每日健康檢查、每週完整語系盤點、每月記憶整理，以及手動同步、健康檢查、發布、回滾、暫停與恢復工作流程。
 
@@ -25,7 +25,7 @@ python -m ai_localization_factory create-project https://github.com/owner/app \
   --owner your-github-owner --workspace ../localization-projects
 ```
 
-`create-project` 只需 App GitHub URL 和語系 Repository 擁有者，即會在工作目錄建立獨立本機 Git 專案、設定 `origin` 並建立初始提交。預設不 Clone 上游，也不建立遠端 Repository；加入 `--create-remote` 會用已登入的 GitHub CLI 檢查／建立 Repository 並推送。使用前需讓 `gh auth status` 通過；若需公開語系 Repository，可加 `--visibility public`。
+`create-project` 接受 App GitHub URL，語系 Repository 擁有者可從已登入 GitHub CLI 自動判斷，也可用 `--owner` 指定。預設不 Clone 上游，也不建立遠端 Repository；加入 `--create-remote` 會用已登入的 GitHub CLI 檢查／建立 Repository 並推送。建立遠端前需 GitHub CLI 具備 Repository 寫入授權。
 
 若需明確指定語系 Repository：
 
@@ -65,7 +65,7 @@ python -m ai_localization_factory rollback
 
 每個產生的 App 語系專案也會建立 `APP_CONFIG.yaml`、`CHANGELOG.md`、`SYNC_STATUS.json`、`TEST_REPORT.md`／`TEST_REPORT.json`、`RELEASE_HISTORY.json` 及 `TASK_STATE.json`。實際記憶庫在 `localization/translation-memory.json`，臺灣術語表在 `localization/術語表.json`。上游有變更時才將翻譯資料及變更紀錄納入檢視 PR；每次雲端執行則上傳 90 天保存的執行紀錄，無變更時不建立空 PR。
 
-新專案預設 `translation.provider=none`、`translation.allow_paid=false`。內建 Codex CLI provider 僅能在已安裝且登入 Codex CLI 的 runner 執行；GitHub-hosted runner 不會自動取得本機登入。每次執行最多送出一批（預設 80 筆），完成即保存進度，下次排程接續未翻譯項目；並標記為可能使用付費額度，必須明確設為 `translation.allow_paid=true` 才會呼叫。平台不會自行建立金鑰或啟用付費服務，也不會把已登入誤判為免費額度。個別 App 產生的維護 Workflow 尚未在語系 Repository 實際執行，因此同步、PR、發布和回滾仍需以第一個 App 專案驗證。
+新專案預設 `translation.provider=offline-opus-mt`、`translation.allow_paid=false`。英文字串透過固定版本 OPUS-MT 離線模型翻成繁中，並以 OpenCC 臺灣字詞設定轉換；模型與 Python 套件使用快取，翻譯記憶仍由 Git 永久保存。模型授權為 Apache 2.0，無 API 金鑰或逐次翻譯費用。其他來源語言會留在待翻譯佇列；自動輸出不等同人工審校。內建 Codex CLI provider 仍須明確授權付費呼叫。個別 App 產生的維護 Workflow 尚未在語系 Repository 實際執行，因此同步、PR、發布和回滾仍需以第一個 App 專案驗證。
 
 ## Hermes WebUI 驗證
 
@@ -75,4 +75,4 @@ python -m ai_localization_factory rollback
 
 核心 Repository 位於 `https://github.com/icebwcodetest/ai-localization-factory`，已建立為公開 Repository；`main` 分支已推送，GitHub Actions 核心測試已實際執行成功。語系專案產生的維護 Workflow 可從此 Repository 取用平台核心。
 
-AI 翻譯 provider 仍預設為 `none`，不可付費呼叫。要在 GitHub Actions 中自動翻譯，必須在個別語系 Repository 設定相容 provider 外掛及其必要憑證；未設定時平台會保留佇列，不會假裝完成翻譯。
+離線翻譯 provider 已整合到新建立的語系專案，不需 API 憑證。第一次執行會下載並驗證固定版本模型，之後由 Actions 快取重用。

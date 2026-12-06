@@ -23,6 +23,8 @@ class ProjectManagerTests(unittest.TestCase):
             self.assertEqual(config["upstream"]["repository"], "example/sample-app")
             self.assertEqual(config["catalog_path"], "src/locales")
             self.assertFalse(config["build_policy"]["allow_source_build"])
+            self.assertEqual(config["translation"]["provider"], "offline-opus-mt")
+            self.assertFalse(config["translation"]["allow_paid"])
             self.assertTrue((target / "localization/translation-memory.json").is_file())
             for record in ("APP_CONFIG.yaml", "SYNC_STATUS.json", "CHANGELOG.md",
                            "TEST_REPORT.json", "RELEASE_HISTORY.json", "TASK_STATE.json"):
@@ -33,6 +35,9 @@ class ProjectManagerTests(unittest.TestCase):
             self.assertIn('cron: "30 4 1 * *"', workflow)
             self.assertIn('cron: "0 5 * * 0"', workflow)
             self.assertIn("github.event_name == 'push'", workflow)
+            self.assertIn("actions/cache@v4", workflow)
+            self.assertIn(".factory[offline-translation]", workflow)
+            self.assertIn("44cb14586160b847", workflow)
             self.assertIn("inputs.operation == 'pause'", workflow)
             self.assertIn("ai_localization_factory release", workflow)
             self.assertIn("ai_localization_factory compact", workflow)

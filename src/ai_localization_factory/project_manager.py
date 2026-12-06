@@ -40,7 +40,7 @@ def initialize_project(*, upstream_repository: str, translation_repository: str,
         "translation_repository": translations,
         "catalog_path": catalog.as_posix(),
         "build_policy": {"mode": "localization-only", "allow_source_build": False},
-        "translation": {"provider": "none", "allow_paid": False},
+        "translation": {"provider": "offline-opus-mt", "allow_paid": False},
     }
     (root / "project.json").write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n",
                                        encoding="utf-8")
@@ -209,6 +209,15 @@ jobs:
       - name: 讀取 provider 設定
         id: project
         run: python3 -c 'import json; print("provider=" + json.load(open("project.json", encoding="utf-8"))["translation"]["provider"])' >> "$GITHUB_OUTPUT"
+      - name: 快取離線模型
+        if: ${{{{ steps.project.outputs.provider == 'offline-opus-mt' }}}}
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ai-localization-factory
+          key: opus-mt-en-zh-ct2-int8-${{{{ runner.os }}}}-44cb14586160b847
+      - name: 安裝離線翻譯引擎
+        if: ${{{{ steps.project.outputs.provider == 'offline-opus-mt' }}}}
+        run: python -m pip install ".factory[offline-translation]"
       - name: 取出 App 上游語系檔
         if: ${{{{ (github.event_name == 'schedule' && (github.event.schedule == '15 */6 * * *')) || (github.event_name == 'workflow_dispatch' && (inputs.operation == 'sync' || inputs.operation == 'publish' || inputs.operation == 'rollback')) || github.event_name == 'push' }}}}
         uses: actions/checkout@v4
