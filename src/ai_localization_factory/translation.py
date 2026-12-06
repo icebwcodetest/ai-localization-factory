@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import json
+from importlib.metadata import entry_points
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Protocol, Sequence
@@ -17,6 +18,20 @@ class TranslationProvider(Protocol):
     def translate(self, messages: Sequence[ExtractedMessage], *, target_locale: str,
                   terminology: Mapping[str, str]) -> Mapping[str, str]:
         """只翻譯呼叫端提供的差異項目；供應者須自行揭露計費與隱私條款。"""
+
+
+def load_provider(name: str) -> TranslationProvider:
+    """從可選套件 Entry Point 載入翻譯服務；核心不預設任何外部或付費服務。"""
+    matches = [point for point in entry_points(group="ai_localization_factory.providers")
+               if point.name == name]
+    if not matches:
+        raise ValueError(f"找不到翻譯供應者外掛：{name}")
+    if len(matches) > 1:
+        raise ValueError(f"翻譯供應者名稱重複：{name}")
+    provider = matches[0].load()()
+    if not callable(getattr(provider, "translate", None)):
+        raise TypeError(f"翻譯供應者缺少 translate()：{name}")
+    return provider
 
 
 _PLACEHOLDER = re.compile(
@@ -71,3 +86,14 @@ def validate_batch(messages: Sequence[ExtractedMessage], translations: Mapping[s
     unexpected = set(translations) - {message.key for message in messages}
     issues.extend(ValidationIssue(key, "unexpected", "供應者回傳未要求的鍵") for key in sorted(unexpected))
     return tuple(issues)
+
+
+def translate_messages(provider: TranslationProvider, messages: Sequence[ExtractedMessage], *,
+                       terminology: Mapping[str, str], target_locale: str = "zh-TW") -> tuple[dict[str, str], tuple[ValidationIssue, ...]]:
+    """執行單批增量翻譯並驗證結果；不自行呼叫或選擇供應者。"""
+    if not messages:
+        return {}, ()
+    results = provider.translate(messages, target_locale=target_locale, terminology=terminology)
+    issues = validate_batch(messages, results, terminology)
+    invalid_keys = {issue.key for issue in issues if issue.code != "unexpected"}
+    return ({key: value for key, value in results.items() if key not in invalid_keys}, issues)

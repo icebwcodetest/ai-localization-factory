@@ -32,6 +32,7 @@ python -m ai_localization_factory rollback
 - 僅對受影響字串執行提取、翻譯與驗證；沒有變更就略過。
 - 人工確認譯文優先，翻譯提供者必須可替換，且不得預設呼叫付費服務。
 - 精確相同原文及上下文可沿用舊譯作為 `candidate`；不會自動升級為人工確認或直接發布。
+- 翻譯供應者以 Python Entry Point 外掛替換；沒有選定 provider 時不會呼叫外部服務，初始化設定也預設 `provider=none`、`allow_paid=false`。
 - 先使用外部語系檔、外掛或覆蓋層；只有 Adapter 明確要求時才考慮封裝或建置。
 - Git 保存可審核的翻譯歷史；執行環境快取不是永久記憶庫。
 
@@ -46,3 +47,5 @@ python -m ai_localization_factory rollback
 本機核心 Repository 路徑為 `workspace/ai-localization-factory`。目前 GitHub 連線能讀取 Repository、分支及檔案，但沒有建立 Repository 的操作；同名公開 Repository `Eugene-Brodskiy/ai-localization-factory` 不屬於使用者且無推送權限。請勿把本專案推送至該 Repository。
 
 初始化器產生的 Actions 工作流程會取用 `icebwcodetest/ai-localization-factory`。此核心 Repository 尚未推送到該位置前，新專案的雲端工作流程無法啟動；本機流程與測試不依賴 GitHub 憑證。
+
+Hermes WebUI 上游覆蓋驗證紀錄：[Hermes-WebUI繁中驗證紀錄.md](docs/Hermes-WebUI繁中驗證紀錄.md)。

@@ -34,6 +34,7 @@ def initialize_project(*, upstream_repository: str, translation_repository: str,
         "translation_repository": translations,
         "catalog_path": catalog.as_posix(),
         "build_policy": {"mode": "localization-only", "allow_source_build": False},
+        "translation": {"provider": "none", "allow_paid": False},
     }
     (root / "project.json").write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n",
                                        encoding="utf-8")
