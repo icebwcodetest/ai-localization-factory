@@ -12,5 +12,5 @@ if (
     or repeated_run
     or len(value) > len(message.source) * 5
 ):
-    raise SystemExit("離線翻譯輸出未通過基本可讀性檢查")
+    raise SystemExit("離線翻譯輸出未通過基本可讀性檢查：" + repr(value))
 print("離線模型推論成功：" + value)
