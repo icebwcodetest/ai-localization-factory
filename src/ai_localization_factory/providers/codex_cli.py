@@ -16,6 +16,7 @@ class CodexCLIProvider:
 
     name = "codex-cli"
     requires_paid = True
+    max_batches_per_run = 1
 
     def __init__(self, *, executable: str = "codex", max_messages: int = 80,
                  max_payload_bytes: int = 48_000, timeout_seconds: int = 300) -> None:
@@ -81,8 +82,8 @@ class CodexCLIProvider:
             except (OSError, json.JSONDecodeError) as error:
                 raise RuntimeError("Codex CLI 未產生有效的 JSON 翻譯結果") from error
 
-        if not isinstance(decoded, dict) or set(decoded) != set(keys):
-            raise ValueError("Codex CLI 回傳的翻譯鍵與要求不一致")
+        if not isinstance(decoded, dict) or not set(decoded).issubset(keys):
+            raise ValueError("Codex CLI 回傳了未要求的翻譯鍵")
         if any(not isinstance(value, str) for value in decoded.values()):
             raise ValueError("Codex CLI 回傳的譯文必須全部是字串")
         return decoded

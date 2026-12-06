@@ -15,6 +15,7 @@ from .project_manager import initialize_from_app_url, initialize_project, publis
 from .release import ReleaseError, publish_json_overlays, rollback_release
 from .health import inspect_memory
 from .engine import translate_pending
+from .maintenance import compact_translation_data
 from .translation import load_provider
 from .analyzer import analyze_repository, report_dict
 from .ledger import record_failure, record_release, record_sync, record_task, record_test
@@ -58,6 +59,9 @@ def build_parser() -> argparse.ArgumentParser:
     health.add_argument("--memory", default="localization/translation-memory.json", help="永久翻譯記憶路徑")
     health.add_argument("--terminology", default="localization/術語表.json", help="臺灣繁中術語表路徑")
     health.add_argument("--output-root", default=".", help="已發布語系版本根路徑")
+    compact = subparsers.add_parser("compact", help="每月整理記憶格式及重建佇列，不刪除譯文")
+    compact.add_argument("--memory", default="localization/translation-memory.json", help="永久翻譯記憶路徑")
+    compact.add_argument("--pending", default="localization/pending-translations.json", help="待翻譯佇列路徑")
     translate = subparsers.add_parser("translate", help="使用已安裝的 provider 外掛增量翻譯")
     translate.add_argument("--config", default="project.json", help="語系專案設定檔")
     translate.add_argument("--provider", help="覆寫設定中的 provider 名稱")
@@ -183,6 +187,23 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"錯誤：{issue}", file=sys.stderr)
             return 1
         print("翻譯記憶健康檢查通過。")
+        return 0
+    if args.command == "compact":
+        try:
+            result = compact_translation_data(memory_path=args.memory, pending_path=args.pending)
+        except (OSError, ValueError, TypeError) as error:
+            if root := _ledger_root():
+                record_failure(root, task="每月翻譯資料整理", error=str(error))
+            print(f"翻譯資料整理失敗：{error}", file=sys.stderr)
+            return 2
+        if root := _ledger_root():
+            record_task(root, task="每月翻譯資料整理", state="完成",
+                        details={"entries": result["entries"], "pending": result["pending"],
+                                 "changed_files": result["changed_files"]})
+        if result["changed_files"]:
+            print(f"已整理 {result['entries']} 筆記憶及 {result['pending']} 筆待處理資料。")
+        else:
+            print("翻譯資料已是最新格式；略過無變更寫入。")
         return 0
     if args.command == "translate":
         try:

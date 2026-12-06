@@ -11,7 +11,7 @@
 - 安全重用完全相同來源及上下文的舊譯作為候選，不會自行標成已確認或直接發布。
 - 透過可替換 provider 外掛翻譯待處理項目，驗證佔位符及術語；預設不連外、不呼叫翻譯服務，也不允許付費呼叫。
 - 將已確認譯文發布成獨立 JSON／ARB 覆蓋檔，版本化保存並支援回滾；可執行翻譯記憶及發布檔健康檢查。
-- 產生六小時上游同步、每日健康檢查及手動同步、健康檢查、發布、回滾、暫停與恢復工作流程。
+- 產生每六小時增量同步與發布、每日健康檢查、每週完整語系盤點、每月記憶整理，以及手動同步、健康檢查、發布、回滾、暫停與恢復工作流程。
 
 ## 快速開始
 
@@ -61,11 +61,11 @@ python -m ai_localization_factory rollback
 
 ## 自動化與安全預設
 
-初始化器會在語系 Repository 產生 `.github/workflows/語系維護.yml`。工作流程以淺層方式取得上游來源，不安裝 App 套件、不編譯 App；利用 GitHub Actions 的工作目錄完成分析、同步及發佈檔案。翻譯記憶與術語表由 Git 版本控制永久保存，Actions 快取不是資料來源。
+初始化器會在語系 Repository 產生 `.github/workflows/語系維護.yml`。每六小時只同步有差異的上游文字，執行已設定的 provider，並驗證後發布覆蓋層；每日執行健康檢查，每月正規化記憶資料並重建待翻譯佇列。工作流程以淺層方式取得上游來源，不安裝 App 套件、不編譯 App；利用 GitHub Actions 的工作目錄完成分析、同步及發佈檔案。翻譯記憶與術語表由 Git 版本控制永久保存，Actions 快取不是資料來源。
 
 每個產生的 App 語系專案也會建立 `APP_CONFIG.yaml`、`CHANGELOG.md`、`SYNC_STATUS.json`、`TEST_REPORT.md`／`TEST_REPORT.json`、`RELEASE_HISTORY.json` 及 `TASK_STATE.json`。實際記憶庫在 `localization/translation-memory.json`，臺灣術語表在 `localization/術語表.json`。上游有變更時才將翻譯資料及變更紀錄納入檢視 PR；每次雲端執行則上傳 90 天保存的執行紀錄，無變更時不建立空 PR。
 
-新專案預設 `translation.provider=none`、`translation.allow_paid=false`。啟用 provider 需要在語系 Repository 安裝相應外掛並設定其憑證；內建 Codex CLI provider 可重用已登入的 CLI，但會標記為可能使用付費額度，必須明確設為 `translation.allow_paid=true` 才會呼叫。平台不會自行建立金鑰、啟用付費服務或猜測免費額度。Factory 核心 CI 已在 GitHub Actions 通過；個別 App 產生的維護 Workflow 尚未在語系 Repository 實際執行，因此同步、PR、發布和回滾仍需以第一個 App 專案驗證。
+新專案預設 `translation.provider=none`、`translation.allow_paid=false`。內建 Codex CLI provider 僅能在已安裝且登入 Codex CLI 的 runner 執行；GitHub-hosted runner 不會自動取得本機登入。每次執行最多送出一批（預設 80 筆），完成即保存進度，下次排程接續未翻譯項目；並標記為可能使用付費額度，必須明確設為 `translation.allow_paid=true` 才會呼叫。平台不會自行建立金鑰或啟用付費服務，也不會把已登入誤判為免費額度。個別 App 產生的維護 Workflow 尚未在語系 Repository 實際執行，因此同步、PR、發布和回滾仍需以第一個 App 專案驗證。
 
 ## Hermes WebUI 驗證
 

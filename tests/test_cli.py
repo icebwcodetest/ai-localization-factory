@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,6 +29,24 @@ class CliTests(unittest.TestCase):
             with patch("builtins.print") as output:
                 self.assertEqual(main(["translate", "--config", str(path)]), 0)
             self.assertIn("不呼叫外部服務", output.call_args.args[0])
+
+    def test_monthly_compact_command_rebuilds_queue(self):
+        from ai_localization_factory.memory import TranslationEntry, TranslationMemory
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            memory_path = root / "memory.json"
+            memory = TranslationMemory(memory_path)
+            memory.upsert(TranslationEntry.create(key="todo", source="Todo",
+                                                  source_location="en.json"))
+            memory.save()
+            pending_path = root / "pending.json"
+            with patch("builtins.print") as output:
+                self.assertEqual(main(["compact", "--memory", str(memory_path),
+                                       "--pending", str(pending_path)]), 0)
+            self.assertEqual(json.loads(pending_path.read_text(encoding="utf-8"))["entries"][0]["key"],
+                             "todo")
+            self.assertIn("已整理", output.call_args.args[0])
 
     def test_codex_cli_provider_is_blocked_without_explicit_paid_permission(self):
         content = '''{"schema_version":1,"name":"App","upstream":{"repository":"a/b","ref":"main"},"locale":"zh-TW","translation_repository":"a/app-zh-tw","build_policy":{"mode":"localization-only","allow_source_build":false},"translation":{"provider":"ai_localization_factory.providers.codex_cli:CodexCLIProvider","allow_paid":false}}'''

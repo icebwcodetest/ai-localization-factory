@@ -26,18 +26,34 @@ def translate_pending(*, provider: TranslationProvider, memory_path: str | Path,
         load_terminology(terminology_path)
         if terminology_path and Path(terminology_path).is_file() else {}
     )
-    translated, issues = translate_messages(provider, messages, terminology=terminology,
-                                             target_locale=target_locale)
-    for key, text in translated.items():
-        entry = memory.get(key)
-        if entry is None or entry.human_confirmed or entry.status not in {"pending", "stale"}:
-            continue
-        memory.upsert(replace(entry, translation=text, status="translated",
-                              human_confirmed=False))
-    if translated:
-        memory.save()
-        _write_pending_queue(memory, pending_path)
-    return len(translated), issues
+    batch_size = getattr(provider, "max_messages", len(messages))
+    if not isinstance(batch_size, int) or isinstance(batch_size, bool) or batch_size < 1:
+        raise ValueError("翻譯 provider 的 max_messages 必須是正整數")
+    max_batches = getattr(provider, "max_batches_per_run", None)
+    if max_batches is not None and (
+            not isinstance(max_batches, int) or isinstance(max_batches, bool) or max_batches < 1):
+        raise ValueError("翻譯 provider 的 max_batches_per_run 必須是正整數或 None")
+    translated_count = 0
+    issues: list[ValidationIssue] = []
+    for batch_index, start in enumerate(range(0, len(messages), batch_size)):
+        batch, batch_issues = translate_messages(
+            provider, messages[start:start + batch_size], terminology=terminology,
+            target_locale=target_locale)
+        issues.extend(batch_issues)
+        for key, text in batch.items():
+            entry = memory.get(key)
+            if entry is None or entry.human_confirmed or entry.status not in {"pending", "stale"}:
+                continue
+            memory.upsert(replace(entry, translation=text, status="translated",
+                                  human_confirmed=False))
+        if batch:
+            # 每批成功即保存；後續批次失敗時，排程重跑不會重付已完成的翻譯。
+            memory.save()
+            _write_pending_queue(memory, pending_path)
+            translated_count += len(batch)
+        if max_batches is not None and batch_index + 1 >= max_batches:
+            break
+    return translated_count, tuple(issues)
 
 
 def _write_pending_queue(memory: TranslationMemory, path: str | Path) -> None:

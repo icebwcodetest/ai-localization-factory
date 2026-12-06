@@ -45,7 +45,7 @@ class CodexCLIProviderTests(unittest.TestCase):
                 provider.translate(messages, target_locale="zh-TW", terminology={})
         run.assert_not_called()
 
-    def test_rejects_output_with_missing_or_unrequested_keys(self):
+    def test_rejects_output_with_unrequested_keys(self):
         message = ExtractedMessage("ui.json:/save", "Save", "ui.json")
 
         def fake_run(command, **kwargs):
@@ -54,7 +54,7 @@ class CodexCLIProviderTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0, "", "")
 
         with patch("ai_localization_factory.providers.codex_cli.subprocess.run", side_effect=fake_run):
-            with self.assertRaisesRegex(ValueError, "翻譯鍵與要求不一致"):
+            with self.assertRaisesRegex(ValueError, "未要求"):
                 CodexCLIProvider().translate([message], target_locale="zh-TW", terminology={})
 
 
