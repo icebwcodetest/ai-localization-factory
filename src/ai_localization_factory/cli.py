@@ -11,7 +11,7 @@ import sys
 from .config import ConfigError, load_config
 from .adapters.formats import UnsupportedFormatError
 from .synchronization import synchronize_catalogs
-from .project_manager import initialize_from_app_url, initialize_project
+from .project_manager import initialize_from_app_url, initialize_project, publish_project_repository
 from .release import ReleaseError, publish_json_overlays, rollback_release
 from .health import inspect_memory
 from .engine import translate_pending
@@ -42,6 +42,10 @@ def build_parser() -> argparse.ArgumentParser:
     create.add_argument("--workspace", default="../localization-projects", help="語系專案工作目錄")
     create.add_argument("--ref", default="default", help="App 上游分支；預設使用 Repository 預設分支")
     create.add_argument("--catalog-path", default="auto", help="上游語系目錄；auto 會由 Analyzer 偵測")
+    create.add_argument("--create-remote", action="store_true",
+                        help="建立 private GitHub 語系 Repository 並推送初始提交")
+    create.add_argument("--visibility", choices=("private", "public"), default="private",
+                        help="新建語系 Repository 的可見度；預設 private")
     release = subparsers.add_parser("release", help="發布已確認的 JSON／ARB 語系覆蓋層")
     release.add_argument("--source-root", required=True, help="上游既有語系檔目錄")
     release.add_argument("--memory", default="localization/translation-memory.json", help="永久翻譯記憶路徑")
@@ -117,10 +121,17 @@ def main(argv: list[str] | None = None) -> int:
             path = initialize_from_app_url(upstream_repository=args.upstream_repository,
                                            translation_owner=args.owner, workspace=args.workspace,
                                            ref=args.ref, catalog_path=args.catalog_path)
+            if args.create_remote:
+                project_data = json.loads((path / "project.json").read_text(encoding="utf-8"))
+                publish_project_repository(path, project_data["translation_repository"],
+                                           visibility=args.visibility)
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
             print(f"建立失敗：{error}", file=sys.stderr)
             return 2
-        print(f"已建立並提交獨立繁中語系 Repository：{path}")
+        if args.create_remote:
+            print(f"已建立並推送獨立繁中語系 Repository：{path}")
+        else:
+            print(f"已建立並提交獨立繁中語系專案：{path}（尚未建立遠端 Repository）")
         return 0
     if args.command == "release":
         try:

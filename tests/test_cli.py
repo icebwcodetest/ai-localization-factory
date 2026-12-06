@@ -29,6 +29,21 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(main(["translate", "--config", str(path)]), 0)
             self.assertIn("不呼叫外部服務", output.call_args.args[0])
 
+    def test_create_project_can_provision_remote_when_explicitly_requested(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "app-zh-tw"
+            root.mkdir()
+            (root / "project.json").write_text(
+                '{"translation_repository":"icebwcodetest/app-zh-tw"}', encoding="utf-8")
+            with patch("ai_localization_factory.cli.initialize_from_app_url", return_value=root), \
+                 patch("ai_localization_factory.cli.publish_project_repository") as publish, \
+                 patch("builtins.print") as output:
+                result = main(["create-project", "example/app", "--owner", "icebwcodetest",
+                               "--workspace", directory, "--create-remote"])
+            self.assertEqual(result, 0)
+            publish.assert_called_once_with(root, "icebwcodetest/app-zh-tw", visibility="private")
+            self.assertIn("已建立並推送", output.call_args.args[0])
+
     def test_execution_ledger_is_only_written_inside_initialized_project(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

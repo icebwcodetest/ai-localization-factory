@@ -111,6 +111,26 @@ def initialize_from_app_url(*, upstream_repository: str, workspace: str | Path,
                               catalog_path=catalog_path)
 
 
+def publish_project_repository(project_path: str | Path, repository: str,
+                               visibility: str = "private") -> None:
+    """建立或續用語系遠端 Repository，並推送已初始化的 main 分支。"""
+    target = Path(project_path).resolve()
+    normalized = _repository(repository, "translation_repository")
+    if visibility not in {"private", "public"}:
+        raise ValueError("語系 Repository 可見度必須是 private 或 public")
+    remote = subprocess.run(["git", "-C", str(target), "remote", "get-url", "origin"],
+                            check=True, capture_output=True, text=True).stdout.strip()
+    if _repository(remote, "origin") != normalized:
+        raise ValueError("本機 origin 與指定語系 Repository 不一致；拒絕推送")
+    existing = subprocess.run(["gh", "repo", "view", normalized, "--json", "nameWithOwner"],
+                              check=False, capture_output=True, text=True)
+    if existing.returncode != 0:
+        subprocess.run(["gh", "repo", "create", normalized, f"--{visibility}"],
+                       check=True, capture_output=True, text=True)
+    subprocess.run(["git", "-C", str(target), "push", "-u", "origin", "main"],
+                   check=True, capture_output=True, text=True)
+
+
 def _maintenance_workflow(upstream: str, ref: str, catalog_path: str) -> str:
     # JSON string literals are valid YAML scalars and safely quote user-supplied values.
     upstream_yaml = json.dumps(upstream, ensure_ascii=False)

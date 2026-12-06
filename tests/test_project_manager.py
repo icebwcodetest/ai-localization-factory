@@ -3,8 +3,13 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from ai_localization_factory.project_manager import initialize_from_app_url, initialize_project
+from ai_localization_factory.project_manager import (
+    initialize_from_app_url,
+    initialize_project,
+    publish_project_repository,
+)
 
 
 class ProjectManagerTests(unittest.TestCase):
@@ -46,6 +51,45 @@ class ProjectManagerTests(unittest.TestCase):
             self.assertEqual(subprocess.check_output(
                 ["git", "-C", str(target), "log", "-1", "--format=%s"], text=True).strip(),
                 "初始化獨立繁中語系專案")
+
+    def test_publish_project_creates_private_remote_then_pushes_existing_origin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = initialize_project(upstream_repository="example/app",
+                                        translation_repository="icebwcodetest/app-zh-tw",
+                                        destination=Path(directory) / "app-zh-tw")
+            responses = [
+                subprocess.CompletedProcess([], 0, "https://github.com/icebwcodetest/app-zh-tw.git", ""),
+                subprocess.CompletedProcess([], 1, "", "not found"),
+                subprocess.CompletedProcess([], 0, "", ""),
+                subprocess.CompletedProcess([], 0, "", ""),
+            ]
+            with patch("ai_localization_factory.project_manager.subprocess.run",
+                       side_effect=responses) as run:
+                publish_project_repository(target, "icebwcodetest/app-zh-tw")
+            self.assertEqual(run.call_count, 4)
+            create_command = run.call_args_list[2].args[0]
+            push_command = run.call_args_list[3].args[0]
+            self.assertEqual(create_command,
+                             ["gh", "repo", "create", "icebwcodetest/app-zh-tw", "--private"])
+            self.assertEqual(push_command,
+                             ["git", "-C", str(target.resolve()), "push", "-u", "origin", "main"])
+
+    def test_existing_remote_is_reused_without_recreating_repository(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = initialize_project(upstream_repository="example/app",
+                                        translation_repository="icebwcodetest/app-zh-tw",
+                                        destination=Path(directory) / "app-zh-tw")
+            responses = [
+                subprocess.CompletedProcess([], 0, "https://github.com/icebwcodetest/app-zh-tw.git", ""),
+                subprocess.CompletedProcess([], 0, '{"nameWithOwner":"icebwcodetest/app-zh-tw"}', ""),
+                subprocess.CompletedProcess([], 0, "", ""),
+            ]
+            with patch("ai_localization_factory.project_manager.subprocess.run",
+                       side_effect=responses) as run:
+                publish_project_repository(target, "icebwcodetest/app-zh-tw")
+            self.assertEqual(run.call_count, 3)
+            self.assertEqual(run.call_args_list[-1].args[0],
+                             ["git", "-C", str(target.resolve()), "push", "-u", "origin", "main"])
 
     def test_refuses_to_overwrite_nonempty_destination(self):
         with tempfile.TemporaryDirectory() as directory:
