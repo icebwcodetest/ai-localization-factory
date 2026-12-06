@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-localization-factory"
+version = "0.1.0"
+description = "以增量流程維護應用程式繁體中文語系"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []
+
+[project.scripts]
+localization-factory = "ai_localization_factory.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

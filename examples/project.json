@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "name": "範例 App",
+  "upstream": {
+    "repository": "https://github.com/example/example-app",
+    "ref": "main"
+  },
+  "locale": "zh-TW",
+  "translation_repository": "https://github.com/example/example-app-zh-tw",
+  "build_policy": {
+    "mode": "localization-only",
+    "allow_source_build": false
+  }
+}
