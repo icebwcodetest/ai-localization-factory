@@ -29,6 +29,19 @@ class IncrementalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             calculate_diff([message, message], TranslationMemory("/nonexistent/test-memory.json"))
 
+    def test_exact_translation_is_reused_only_as_unconfirmed_candidate(self):
+        memory = TranslationMemory("/nonexistent/test-memory.json")
+        memory.upsert(TranslationEntry.create(key="old", source="Save", translation="儲存",
+                                              source_location="a.json", status="locked",
+                                              human_confirmed=True))
+        message = ExtractedMessage("new", "Save", "b.json")
+        diff = calculate_diff([message], memory)
+        synchronize_memory(diff, memory)
+        suggestion = memory.get("new")
+        self.assertEqual(suggestion.translation, "儲存")
+        self.assertEqual(suggestion.status, "candidate")
+        self.assertFalse(suggestion.human_confirmed)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,19 +17,22 @@ class UnsupportedFormatError(ValueError):
     """格式可辨識，但目前執行環境無法安全解析。"""
 
 
-def _walk_json(value: object, prefix: str = ""):
+def _pointer(parts: tuple[str, ...]) -> str:
+    return "/" + "/".join(part.replace("~", "~0").replace("/", "~1") for part in parts)
+
+
+def _walk_json(value: object, prefix: tuple[str, ...] = ()):
     if isinstance(value, dict):
         for key, child in value.items():
             # ARB metadata describes a neighboring message and is not UI copy.
             if isinstance(key, str) and key.startswith("@"):
                 continue
-            path = f"{prefix}.{key}" if prefix else str(key)
-            yield from _walk_json(child, path)
+            yield from _walk_json(child, (*prefix, str(key)))
     elif isinstance(value, list):
         for index, child in enumerate(value):
-            yield from _walk_json(child, f"{prefix}[{index}]")
+            yield from _walk_json(child, (*prefix, str(index)))
     elif isinstance(value, str):
-        yield prefix, value
+        yield _pointer(prefix), value
 
 
 def _json(path: Path, root: Path) -> list[ExtractedMessage]:

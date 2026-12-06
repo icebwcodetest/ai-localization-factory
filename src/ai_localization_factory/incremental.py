@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Iterable
 
 from .adapters.base import ExtractedMessage
-from .memory import TranslationMemory, source_fingerprint
+from .memory import TranslationEntry, TranslationMemory, source_fingerprint
 
 
 @dataclass(frozen=True)
@@ -52,3 +52,25 @@ def synchronize_memory(diff: MessageDiff, memory: TranslationMemory) -> None:
                              source_location=message.location, context=message.context)
     for key in diff.removed_keys:
         memory.mark_removed(key)
+    _suggest_exact_reuse(diff.added, memory)
+
+
+def _suggest_exact_reuse(added: tuple[ExtractedMessage, ...], memory: TranslationMemory) -> None:
+    """只將唯一、同語系且上下文相同的舊譯文列為候選，不提升人工確認狀態。"""
+    candidates: dict[tuple[str, str | None, str], set[str]] = {}
+    for entry in memory.entries():
+        if entry.status not in {"locked", "translated"} or not entry.translation:
+            continue
+        candidates.setdefault((entry.source, entry.context, entry.locale), set()).add(entry.translation)
+    for message in added:
+        existing = memory.get(message.key)
+        if existing is None or existing.translation:
+            continue
+        matches = candidates.get((message.source, message.context, existing.locale), set())
+        if len(matches) != 1:
+            continue
+        memory.upsert(TranslationEntry.create(
+            key=message.key, source=message.source, source_location=message.location,
+            context=message.context, locale=existing.locale, translation=next(iter(matches)),
+            status="candidate", human_confirmed=False,
+        ))

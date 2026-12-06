@@ -18,6 +18,11 @@ class ProjectManagerTests(unittest.TestCase):
             self.assertEqual(config["catalog_path"], "src/locales")
             self.assertFalse(config["build_policy"]["allow_source_build"])
             self.assertTrue((target / "localization/translation-memory.json").is_file())
+            workflow = (target / ".github/workflows/語系維護.yml").read_text(encoding="utf-8")
+            self.assertIn('cron: "15 */6 * * *"', workflow)
+            self.assertIn('cron: "0 3 * * *"', workflow)
+            self.assertIn("inputs.operation == 'pause'", workflow)
+            self.assertIn("ai_localization_factory release", workflow)
             self.assertFalse((target / "upstream").exists())
 
     def test_refuses_to_overwrite_nonempty_destination(self):

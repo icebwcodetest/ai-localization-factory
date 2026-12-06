@@ -16,6 +16,11 @@ class TranslationValidationTests(unittest.TestCase):
         issues = validate_batch([ExtractedMessage("a", "Save", "a.json")], {"a": " "})
         self.assertIn("empty", {issue.code for issue in issues})
 
+    def test_checks_preferred_taiwan_terminology(self):
+        message = ExtractedMessage("a", "Open settings", "a.json")
+        issues = validate_batch([message], {"a": "開啟設定"}, {"settings": "設定選項"})
+        self.assertIn("terminology-mismatch", {issue.code for issue in issues})
+
 
 if __name__ == "__main__":
     unittest.main()

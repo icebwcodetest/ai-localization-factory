@@ -9,6 +9,8 @@ from .config import ConfigError, load_config
 from .adapters.formats import UnsupportedFormatError
 from .synchronization import synchronize_catalogs
 from .project_manager import initialize_project
+from .release import ReleaseError, publish_json_overlays, rollback_release
+from .health import inspect_memory
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -27,6 +29,17 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--name", help="App 顯示名稱")
     init.add_argument("--ref", default="main", help="上游分支，預設 main")
     init.add_argument("--catalog-path", default="locales", help="上游既有語系目錄，相對於 Repository 根目錄")
+    release = subparsers.add_parser("release", help="發布已確認的 JSON／ARB 語系覆蓋層")
+    release.add_argument("--source-root", required=True, help="上游既有語系檔目錄")
+    release.add_argument("--memory", default="localization/translation-memory.json", help="永久翻譯記憶路徑")
+    release.add_argument("--terminology", default="localization/術語表.json", help="臺灣繁中術語表路徑")
+    release.add_argument("--output-root", default=".", help="語系 Repository 根路徑")
+    rollback = subparsers.add_parser("rollback", help="切回先前語系發布版本")
+    rollback.add_argument("--output-root", default=".", help="語系 Repository 根路徑")
+    rollback.add_argument("--release-id", help="指定要切回的版本；省略時使用前一版")
+    health = subparsers.add_parser("health", help="檢查翻譯記憶及已發布譯文")
+    health.add_argument("--memory", default="localization/translation-memory.json", help="永久翻譯記憶路徑")
+    health.add_argument("--terminology", default="localization/術語表.json", help="臺灣繁中術語表路徑")
     return parser
 
 
@@ -63,5 +76,36 @@ def main(argv: list[str] | None = None) -> int:
             print(f"建立失敗：{error}", file=sys.stderr)
             return 2
         print(f"已建立語系專案骨架：{path}")
+        return 0
+    if args.command == "release":
+        try:
+            result = publish_json_overlays(source_root=args.source_root,
+                                           memory_path=args.memory, output_root=args.output_root,
+                                           terminology_path=args.terminology)
+        except (OSError, ValueError) as error:
+            print(f"發布失敗：{error}", file=sys.stderr)
+            return 2
+        print(f"已發布 {result['release_id']}，涵蓋 {result['files']} 個語系檔。")
+        return 0
+    if args.command == "rollback":
+        try:
+            release_id = rollback_release(output_root=args.output_root, release_id=args.release_id)
+        except (OSError, ValueError) as error:
+            print(f"回滾失敗：{error}", file=sys.stderr)
+            return 2
+        print(f"目前語系版本已切回 {release_id}。")
+        return 0
+    if args.command == "health":
+        try:
+            counts, issues = inspect_memory(args.memory, args.terminology)
+        except (OSError, ValueError) as error:
+            print(f"健康檢查失敗：{error}", file=sys.stderr)
+            return 2
+        print("翻譯記憶：" + ", ".join(f"{key}={value}" for key, value in sorted(counts.items())))
+        if issues:
+            for issue in issues:
+                print(f"錯誤：{issue}", file=sys.stderr)
+            return 1
+        print("翻譯記憶健康檢查通過。")
         return 0
     return 2

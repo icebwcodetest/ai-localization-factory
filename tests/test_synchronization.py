@@ -39,10 +39,10 @@ class SynchronizationTests(unittest.TestCase):
             synchronize_catalogs(source_root=source, memory_path=memory, pending_path=pending)
             catalog.write_text("{}", encoding="utf-8")
             result = synchronize_catalogs(source_root=source, memory_path=memory, pending_path=pending)
-            self.assertEqual(result.diff.removed_keys, ("en.json:save",))
+            self.assertEqual(result.diff.removed_keys, ("en.json:/save",))
             self.assertEqual(json.loads(pending.read_text(encoding="utf-8"))["entries"], [])
             memory_payload = json.loads(memory.read_text(encoding="utf-8"))
-            self.assertEqual(memory_payload["entries"]["en.json:save"]["status"], "removed")
+            self.assertEqual(memory_payload["entries"]["en.json:/save"]["status"], "removed")
 
 
 if __name__ == "__main__":
