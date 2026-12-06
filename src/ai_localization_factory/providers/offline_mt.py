@@ -64,14 +64,19 @@ class OfflineOpusMTProvider:
         for message in eligible:
             text, restore = _protect(message.source, terminology)
             protected.append(restore)
-            encoded.append(source_processor.encode(">>cmn_Hans<< " + text, out_type=str))
-        results = translator.translate_batch(encoded, beam_size=1, max_decoding_length=256)
+            encoded.append(source_processor.encode(text, out_type=str))
+        results = translator.translate_batch(encoded, beam_size=3, max_decoding_length=128,
+                                            no_repeat_ngram_size=3, repetition_penalty=1.15)
         output: dict[str, str] = {}
         for message, result, restore in zip(eligible, results, protected):
             hypotheses = getattr(result, "hypotheses", None)
             if not hypotheses or not hypotheses[0]:
                 continue
-            translated = opencc.convert(target_processor.decode(hypotheses[0]))
+            translated = _clean_translation(
+                opencc.convert(target_processor.decode(hypotheses[0])), message.source
+            )
+            if translated is None:
+                continue
             for token, original in restore.items():
                 translated = translated.replace(token, original)
             output[message.key] = translated.strip()
@@ -133,6 +138,21 @@ class OfflineOpusMTProvider:
 
 def create_provider() -> OfflineOpusMTProvider:
     return OfflineOpusMTProvider()
+
+
+def _clean_translation(text: str, source: str) -> str | None:
+    """修正常見繁中詞彙並拒絕明顯失控的模型輸出。"""
+    cleaned = text.strip().replace("賬戶", "帳戶").replace("配置", "設定")
+    cleaned = re.sub(r"([\u3400-\u9fff]{2,4})\\1", r"\\1", cleaned)
+    if (
+        not _CJK_OR_LATIN.search(cleaned)
+        or not re.search(r"[\u3400-\u9fff]", cleaned)
+        or "cmn_Hans" in cleaned
+        or len(cleaned) > max(24, len(source) * 4)
+        or any(character * 4 in cleaned for character in set(cleaned))
+    ):
+        return None
+    return cleaned
 
 
 def _is_english(text: str) -> bool:

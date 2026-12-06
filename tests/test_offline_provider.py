@@ -1,7 +1,7 @@
 import unittest
 
 from ai_localization_factory.adapters.base import ExtractedMessage
-from ai_localization_factory.providers.offline_mt import OfflineOpusMTProvider, _is_english, _protect
+from ai_localization_factory.providers.offline_mt import OfflineOpusMTProvider, _clean_translation, _is_english, _protect
 
 
 class FakeSentencePiece:
@@ -27,6 +27,10 @@ class OfflineProviderTests(unittest.TestCase):
         self.assertIn("ZQPH0000QZ", text)
         self.assertIn("ZQPH0001QZ", text)
         self.assertEqual(set(restore.values()), {"{name}", "設定"})
+
+    def test_rejects_repetitive_or_non_chinese_model_output(self):
+        self.assertIsNone(_clean_translation("cmn_Hans 開開開開設定", "Open settings"))
+        self.assertEqual(_clean_translation("開啟設定設定以配置您的賬戶。", "Open settings to configure your account."), "開啟設定以設定您的帳戶。")
 
     def test_translates_using_injected_runtime_without_downloading_model(self):
         provider = OfflineOpusMTProvider(runtime=(FakeTranslator(), FakeSentencePiece(),
