@@ -143,7 +143,7 @@ def create_provider() -> OfflineOpusMTProvider:
 def _clean_translation(text: str, source: str) -> str | None:
     """修正常見繁中詞彙並拒絕明顯失控的模型輸出。"""
     cleaned = text.strip().replace("賬戶", "帳戶").replace("配置", "設定")
-    cleaned = re.sub(r"([\u3400-\u9fff]{2,4})\\1", r"\\1", cleaned)
+    cleaned = re.sub(r"([\u3400-\u9fff]{2,4})\1", r"\1", cleaned)
     if (
         not _CJK_OR_LATIN.search(cleaned)
         or not re.search(r"[\u3400-\u9fff]", cleaned)
