@@ -19,6 +19,9 @@ class ProjectManagerTests(unittest.TestCase):
             self.assertEqual(config["catalog_path"], "src/locales")
             self.assertFalse(config["build_policy"]["allow_source_build"])
             self.assertTrue((target / "localization/translation-memory.json").is_file())
+            for record in ("APP_CONFIG.yaml", "SYNC_STATUS.json", "CHANGELOG.md",
+                           "TEST_REPORT.json", "RELEASE_HISTORY.json", "TASK_STATE.json"):
+                self.assertTrue((target / record).is_file(), record)
             workflow = (target / ".github/workflows/語系維護.yml").read_text(encoding="utf-8")
             self.assertIn('cron: "15 */6 * * *"', workflow)
             self.assertIn('cron: "0 3 * * *"', workflow)
@@ -26,6 +29,9 @@ class ProjectManagerTests(unittest.TestCase):
             self.assertIn("inputs.operation == 'pause'", workflow)
             self.assertIn("ai_localization_factory release", workflow)
             self.assertIn("steps.catalog.outputs.catalog_path", workflow)
+            self.assertIn("actions/upload-artifact@v4", workflow)
+            self.assertIn("localization/pending-translations.json", workflow)
+            self.assertIn("TEST_REPORT.md", workflow)
             self.assertFalse((target / "upstream").exists())
             self.assertTrue((target / ".git").is_dir())
             self.assertEqual(subprocess.check_output(

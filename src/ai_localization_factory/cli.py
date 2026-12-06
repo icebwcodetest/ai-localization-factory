@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 import subprocess
 import sys
 
@@ -16,6 +17,7 @@ from .health import inspect_memory
 from .engine import translate_pending
 from .translation import load_provider
 from .analyzer import analyze_repository, report_dict
+from .ledger import record_failure, record_release, record_sync, record_task, record_test
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -63,6 +65,12 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _ledger_root(candidate: str | Path | None = None) -> Path | None:
+    """只在已初始化的 App 語系專案內寫入執行紀錄。"""
+    root = Path(candidate or Path.cwd()).resolve()
+    return root if (root / "TASK_STATE.json").is_file() else None
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "validate-config":
@@ -78,8 +86,15 @@ def main(argv: list[str] | None = None) -> int:
             result = synchronize_catalogs(source_root=args.source_root,
                                          memory_path=args.memory, pending_path=args.pending)
         except (OSError, ValueError, UnsupportedFormatError) as error:
+            if root := _ledger_root():
+                record_failure(root, task="上游增量同步", error=str(error))
             print(f"同步失敗：{error}", file=sys.stderr)
             return 2
+        if root := _ledger_root():
+            record_sync(root, source_root=args.source_root,
+                        added=len(result.diff.added), changed=len(result.diff.changed),
+                        removed=len(result.diff.removed_keys), queue_size=result.queue_size,
+                        no_changes=not result.changed)
         if not result.changed:
             print("無語系差異；略過記憶庫與佇列寫入。")
         else:
@@ -113,8 +128,15 @@ def main(argv: list[str] | None = None) -> int:
                                            memory_path=args.memory, output_root=args.output_root,
                                            terminology_path=args.terminology)
         except (OSError, ValueError) as error:
+            if root := _ledger_root(args.output_root):
+                record_failure(root, task="語系發布", error=str(error))
             print(f"發布失敗：{error}", file=sys.stderr)
             return 2
+        if root := _ledger_root(args.output_root):
+            if result["release_id"]:
+                record_release(root, release_id=result["release_id"], files=int(result["files"]))
+            else:
+                record_task(root, task="語系發布", state="無變更", details={"files": 0})
         if not result["release_id"]:
             print("沒有可發布的已確認譯文；略過發布。")
         else:
@@ -124,16 +146,26 @@ def main(argv: list[str] | None = None) -> int:
         try:
             release_id = rollback_release(output_root=args.output_root, release_id=args.release_id)
         except (OSError, ValueError) as error:
+            if root := _ledger_root(args.output_root):
+                record_failure(root, task="語系回滾", error=str(error))
             print(f"回滾失敗：{error}", file=sys.stderr)
             return 2
+        if root := _ledger_root(args.output_root):
+            record_release(root, release_id=release_id, files=0, action="rollback")
         print(f"目前語系版本已切回 {release_id}。")
         return 0
     if args.command == "health":
         try:
             counts, issues = inspect_memory(args.memory, args.terminology, args.output_root)
         except (OSError, ValueError) as error:
+            if root := _ledger_root(args.output_root):
+                record_failure(root, task="翻譯記憶與發布健康檢查", error=str(error))
             print(f"健康檢查失敗：{error}", file=sys.stderr)
             return 2
+        if root := _ledger_root(args.output_root):
+            record_test(root, task="翻譯記憶與發布健康檢查", passed=not issues,
+                        checks=["翻譯記憶格式", "佔位符與臺灣術語", "目前發布版本完整性"],
+                        issues=issues)
         print("翻譯記憶：" + ", ".join(f"{key}={value}" for key, value in sorted(counts.items())))
         if issues:
             for issue in issues:
@@ -145,19 +177,30 @@ def main(argv: list[str] | None = None) -> int:
         try:
             config = load_config(args.config)
             provider_name = args.provider or config.translation_provider
+            ledger_root = _ledger_root(Path(args.config).resolve().parent)
             if provider_name == "none":
+                if ledger_root:
+                    record_task(ledger_root, task="增量 AI 翻譯", state="略過",
+                                details={"reason": "未設定翻譯 provider；佇列保留不變"})
                 print("未設定翻譯 provider；保留待處理佇列且不呼叫外部服務。")
                 return 0
             provider = load_provider(provider_name)
             if getattr(provider, "requires_paid", True) and not config.allow_paid_translation:
+                if ledger_root:
+                    record_failure(ledger_root, task="增量 AI 翻譯", error="目前設定禁止可能產生費用的 provider")
                 print(f"provider {provider_name} 可能產生費用；目前設定禁止付費呼叫。", file=sys.stderr)
                 return 2
             count, issues = translate_pending(provider=provider, memory_path=args.memory,
                                               pending_path=args.pending, terminology_path=args.terminology,
                                               target_locale=config.locale)
         except (OSError, ValueError, TypeError, ImportError) as error:
+            if root := _ledger_root(Path(args.config).resolve().parent):
+                record_failure(root, task="增量 AI 翻譯", error=str(error))
             print(f"增量翻譯失敗：{error}", file=sys.stderr)
             return 2
+        if ledger_root:
+            record_task(ledger_root, task="增量 AI 翻譯", state="完成" if not issues else "待複核",
+                        details={"translated": count, "issues": len(issues)})
         print(f"已翻譯 {count} 筆增量字串。")
         for issue in issues:
             print(f"待複核 {issue.key}：{issue.detail}", file=sys.stderr)

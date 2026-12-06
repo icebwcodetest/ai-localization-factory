@@ -63,11 +63,13 @@ python -m ai_localization_factory rollback
 
 初始化器會在語系 Repository 產生 `.github/workflows/語系維護.yml`。工作流程以淺層方式取得上游來源，不安裝 App 套件、不編譯 App；利用 GitHub Actions 的工作目錄完成分析、同步及發佈檔案。翻譯記憶與術語表由 Git 版本控制永久保存，Actions 快取不是資料來源。
 
-新專案預設 `translation.provider=none`、`translation.allow_paid=false`。啟用 provider 需要在語系 Repository 安裝相應外掛並設定其憑證；平台不會自行建立金鑰、啟用付費服務或猜測免費額度。GitHub Actions 工作流程本身尚未在使用者的遠端 Repository 執行，因此排程、PR 權限、遠端發布和回滾仍需在已建立並授權的 GitHub Repository 實際啟用後驗證。
+每個產生的 App 語系專案也會建立 `APP_CONFIG.yaml`、`CHANGELOG.md`、`SYNC_STATUS.json`、`TEST_REPORT.md`／`TEST_REPORT.json`、`RELEASE_HISTORY.json` 及 `TASK_STATE.json`。實際記憶庫在 `localization/translation-memory.json`，臺灣術語表在 `localization/術語表.json`。上游有變更時才將翻譯資料及變更紀錄納入檢視 PR；每次雲端執行則上傳 90 天保存的執行紀錄，無變更時不建立空 PR。
+
+新專案預設 `translation.provider=none`、`translation.allow_paid=false`。啟用 provider 需要在語系 Repository 安裝相應外掛並設定其憑證；平台不會自行建立金鑰、啟用付費服務或猜測免費額度。Factory 核心 CI 已在 GitHub Actions 通過；個別 App 產生的維護 Workflow 尚未在語系 Repository 實際執行，因此同步、PR、發布和回滾仍需以第一個 App 專案驗證。
 
 ## Hermes WebUI 驗證
 
-已對照現有 Hermes WebUI 繁中覆蓋成果與上游語系檔：284 個翻譯鍵均相符，沒有衝突。驗證紀錄位於 [`docs/Hermes-WebUI繁中驗證紀錄.md`](docs/Hermes-WebUI繁中驗證紀錄.md)。既有 Hermes 工作目錄未被修改。
+已對照現有 Hermes WebUI 繁中覆蓋成果與上游語系檔：284 個翻譯鍵均相符，沒有衝突。驗證紀錄位於 [`docs/Hermes-WebUI繁中驗證紀錄.md`](docs/Hermes-WebUI繁中驗證紀錄.md)。
 
 ## GitHub 遠端狀態
 

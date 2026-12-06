@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 from .config import _repository
+from .ledger import initialize_records
 
 
 def initialize_project(*, upstream_repository: str, translation_repository: str,
@@ -60,10 +61,15 @@ def initialize_project(*, upstream_repository: str, translation_repository: str,
         "永久翻譯記憶與同步報告；App 原始碼及建置產物由上游維護。\n\n"
         "`project.json` 設定來源與目標語系。`localization/translation-memory.json`"
         " 以 Git 永久保存翻譯及人工鎖定狀態。來源變更後，舊譯文會保留並標示待複核。\n\n" +
+        "`APP_CONFIG.yaml`、`SYNC_STATUS.json`、`CHANGELOG.md`、`TEST_REPORT.md`、"
+        "`RELEASE_HISTORY.json` 與 `TASK_STATE.json` 保存此 App 的設定摘要與可續作紀錄。\n\n" +
         ("已設定自動偵測既有語系目錄。" if catalog.as_posix() == "auto"
          else f"目前設定的既有語系目錄：`{catalog.as_posix()}`。")
         + "沒有可辨識的語系目錄或原始碼內嵌字串的 App，需先加入對應 Adapter。\n",
         encoding="utf-8")
+    initialize_records(root, upstream=upstream, ref=ref.strip(),
+                       translation_repository=translations, name=project_name,
+                       catalog_path=catalog.as_posix())
     workflows = root / ".github" / "workflows"
     workflows.mkdir(parents=True, exist_ok=True)
     (workflows / "語系維護.yml").write_text(_maintenance_workflow(upstream, ref.strip(), catalog.as_posix()),
@@ -136,7 +142,7 @@ permissions:
 
 concurrency:
   group: localization-${{{{ github.repository }}}}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   control:
@@ -229,6 +235,10 @@ jobs:
           commit-message: "i18n: 更新繁中翻譯記憶與佇列"
           branch: automation/localization-sync
           delete-branch: true
+          add-paths: |
+            localization/translation-memory.json
+            localization/pending-translations.json
+            CHANGELOG.md
       - name: 發布已確認語系覆蓋層
         if: ${{{{ (github.event_name == 'workflow_dispatch' && inputs.operation == 'publish') || github.event_name == 'push' }}}}
         env:
@@ -247,4 +257,27 @@ jobs:
           commit-message: "i18n: 更新繁中語系版本指標"
           branch: automation/localization-release
           delete-branch: true
+          add-paths: |
+            current-release.json
+            releases/**
+            locales/zh-TW/**
+            RELEASE_HISTORY.json
+            localization/translation-memory.json
+            localization/pending-translations.json
+            CHANGELOG.md
+      - name: 保存本次執行紀錄
+        if: ${{{{ always() }}}}
+        uses: actions/upload-artifact@v4
+        with:
+          name: localization-run-${{{{ github.run_id }}}}
+          path: |
+            APP_CONFIG.yaml
+            SYNC_STATUS.json
+            CHANGELOG.md
+            TEST_REPORT.md
+            TEST_REPORT.json
+            RELEASE_HISTORY.json
+            TASK_STATE.json
+          if-no-files-found: ignore
+          retention-days: 90
 '''

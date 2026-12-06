@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ai_localization_factory.cli import main
+from ai_localization_factory.cli import _ledger_root, main
 
 
 class CliTests(unittest.TestCase):
@@ -28,6 +28,13 @@ class CliTests(unittest.TestCase):
             with patch("builtins.print") as output:
                 self.assertEqual(main(["translate", "--config", str(path)]), 0)
             self.assertIn("不呼叫外部服務", output.call_args.args[0])
+
+    def test_execution_ledger_is_only_written_inside_initialized_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertIsNone(_ledger_root(root))
+            (root / "TASK_STATE.json").write_text('{"schema_version":1}', encoding="utf-8")
+            self.assertEqual(_ledger_root(root), root.resolve())
 
 
 if __name__ == "__main__":
